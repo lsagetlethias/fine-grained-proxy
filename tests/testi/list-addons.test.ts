@@ -1,6 +1,7 @@
 import { test } from "node:test";
 
 import { assertEquals, assertStringIncludes } from "../_assert.ts";
+import { networkFailure } from "../_net.ts";
 import { app } from "../../src/main.ts";
 import { _resetStoreForTests } from "../../src/auth/cache.ts";
 import { FGP_SOURCE_HEADER, FGP_SOURCE_PROXY } from "../../src/constants.ts";
@@ -49,7 +50,7 @@ function stub(options: StubOptions = {}) {
       );
     }
 
-    if (options.addonsThrows) return Promise.reject(new TypeError("network down"));
+    if (options.addonsThrows) return Promise.reject(networkFailure());
     const status = options.addonsStatus ?? 200;
     if (status !== 200) return Promise.resolve(new Response("nope", { status }));
     return Promise.resolve(

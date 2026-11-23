@@ -1,6 +1,6 @@
 import { test } from "node:test";
 
-import { assertEquals } from "../_assert.ts";
+import { assertEquals, assertExists } from "../_assert.ts";
 import { app } from "../../src/main.ts";
 import { encryptBlob } from "../../src/crypto/blob.ts";
 import type { BlobConfig } from "../../src/crypto/blob.ts";
@@ -273,7 +273,8 @@ test("AC-23.8 + AC-24.2: stream flushes ring buffer on connect (without since)",
     assertEquals(res.headers.get("Content-Type"), "text/event-stream");
     assertEquals(res.headers.get("X-FGP-Source"), "proxy");
 
-    const reader = res.body!.getReader();
+    assertExists(res.body);
+    const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let got = "";
     const deadline = Date.now() + 2000;
@@ -320,7 +321,8 @@ test("AC-24.1: stream with ?since filters strictly by ts > since", async () => {
       headers: { "X-FGP-Blob": blob, "X-FGP-Key": CLIENT_KEY },
       signal: controller.signal,
     });
-    const reader = res.body!.getReader();
+    assertExists(res.body);
+    const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let got = "";
     const deadline = Date.now() + 2000;

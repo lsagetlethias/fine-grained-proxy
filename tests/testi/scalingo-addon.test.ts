@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import { Hono } from "hono";
 
-import { assertEquals } from "../_assert.ts";
+import { assertEquals, assertExists } from "../_assert.ts";
+import { networkFailure } from "../_net.ts";
 import { encryptBlob } from "../../src/crypto/blob.ts";
 import { proxyMiddleware } from "../../src/middleware/proxy.ts";
 import { _resetStoreForTests } from "../../src/auth/cache.ts";
@@ -63,7 +64,7 @@ function stubScalingo(options: StubOptions = {}): Stub {
 
     if (url.startsWith(AUTH_URL)) {
       stub.exchange++;
-      if (options.exchangeThrows) return Promise.reject(new TypeError("network down"));
+      if (options.exchangeThrows) return Promise.reject(networkFailure());
       const status = options.exchangeStatus ?? 200;
       if (status !== 200) return Promise.resolve(new Response("nope", { status }));
       return Promise.resolve(
@@ -76,7 +77,7 @@ function stubScalingo(options: StubOptions = {}): Stub {
 
     if (url.startsWith(API_URL)) {
       stub.addonToken++;
-      if (options.addonThrows) return Promise.reject(new TypeError("network down"));
+      if (options.addonThrows) return Promise.reject(networkFailure());
       const status = options.addonStatus ?? 200;
       if (status !== 200) return Promise.resolve(new Response("nope", { status }));
       return Promise.resolve(
@@ -178,7 +179,8 @@ test("AC-35.23: le token de compte n'atteint jamais la cible", async () => {
     await res.body?.cancel();
 
     const forwardCall = stub.calls.find((c) => c.url.startsWith(TARGET));
-    const serialised = [...forwardCall!.headers].map(([k, v]) => `${k}: ${v}`).join("\n");
+    assertExists(forwardCall);
+    const serialised = [...forwardCall.headers].map(([k, v]) => `${k}: ${v}`).join("\n");
     assertEquals(serialised.includes(ACCOUNT_TOKEN), false, "le token de compte a fuite");
     assertEquals(serialised.includes("addon-token-abc"), true);
   } finally {
@@ -334,7 +336,7 @@ test("AC-36.6: un fetch qui throw pendant le forward donne upstream_unreachable"
           }),
         );
       }
-      return Promise.reject(new TypeError("connection refused"));
+      return Promise.reject(networkFailure());
     };
 
     const res = await proxyApp().request(`/${blob}/api/databases/ad-1111/stats`, {

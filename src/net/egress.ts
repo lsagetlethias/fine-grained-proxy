@@ -267,8 +267,21 @@ export async function egressFetch(url: URL, init: RequestInit = {}): Promise<Res
     // runtime sous lui qui l'a fait.
     return await fetch(url, { ...init, redirect: "manual", duplex: "half" });
   } catch (err) {
-    throw new EgressNetworkError(url, err);
+    if (isNetworkFailure(err)) throw new EgressNetworkError(url, err);
+    throw err;
   }
+}
+
+// Mesure sous undici (Node 26) : toute panne survenue apres l'emission (refus de connexion,
+// DNS, coupure, flux de corps en erreur) ressort en TypeError "fetch failed" porteuse d'une
+// cause, et l'abandon en DOMException AbortError ou TimeoutError. Les fautes de construction
+// de la requete (duplex absent, en-tete invalide, corps sur un GET) sont des TypeError sans
+// cause : c'est une erreur de notre code, elle doit finir en 500 et non accuser l'amont.
+// Critere a re-mesurer a chaque montee de version de Node, un test e2e le tient sur un
+// vrai port ferme.
+function isNetworkFailure(err: unknown): boolean {
+  if (err instanceof TypeError) return err.cause !== undefined;
+  return err instanceof DOMException && (err.name === "AbortError" || err.name === "TimeoutError");
 }
 
 // Les deux issues connues du point de sortie, sous un ancetre commun. Un appelant qui n'a

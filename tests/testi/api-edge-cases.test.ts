@@ -1,6 +1,7 @@
 import { test } from "node:test";
 
 import { assertEquals, assertNotEquals } from "../_assert.ts";
+import { networkFailure } from "../_net.ts";
 import { app } from "../../src/main.ts";
 
 const SERVER_SALT = "test-api-edge-salt";
@@ -139,7 +140,7 @@ test("AC-17.34: POST /api/list-apps fetch throw returns 502 upstream_unreachable
         }),
       );
     }
-    return Promise.reject(new Error("Network error"));
+    return Promise.reject(networkFailure());
   }) as typeof globalThis.fetch;
 
   const res = await app.request("/api/list-apps", {

@@ -134,3 +134,45 @@ test("AC-60.1: une requete a corps traverse reellement le proxy, pas seulement u
     delete process.env.FGP_EGRESS_ALLOW_PRIVATE;
   }
 });
+
+test("AC-60.4: un amont reellement injoignable reste un 502 upstream_unreachable", async () => {
+  process.env.FGP_SALT = SERVER_SALT;
+  process.env.FGP_EGRESS_ALLOW_PRIVATE = "1";
+
+  // Un port qu'on vient de liberer : la connexion est refusee par le noyau, et c'est la
+  // forme d'erreur qu'undici produit reellement qui est classee, pas celle d'un stub.
+  const closed = await startUpstream([]);
+  await closed.close();
+  const proxy = await startProxy();
+
+  try {
+    const blob = await encryptBlob(
+      {
+        v: 2,
+        token: "tk-e2e",
+        target: `http://127.0.0.1:${closed.port}`,
+        auth: "bearer",
+        scopes: ["POST:/echo"],
+        ttl: 3600,
+        createdAt: Math.floor(Date.now() / 1000),
+      },
+      CLIENT_KEY,
+      SERVER_SALT,
+    );
+
+    const res = await fetch(`http://127.0.0.1:${proxy.port}/${blob}/echo`, {
+      method: "POST",
+      headers: { "X-FGP-Key": CLIENT_KEY, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const body = (await res.json()) as { error: string };
+
+    assertEquals(res.status, 502);
+    assertEquals(body.error, "upstream_unreachable");
+    assertEquals(res.headers.get("X-FGP-Source"), "proxy");
+  } finally {
+    await proxy.close();
+    delete process.env.FGP_SALT;
+    delete process.env.FGP_EGRESS_ALLOW_PRIVATE;
+  }
+});

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 
 import { assertEquals, assertNotEquals } from "../_assert.ts";
+import { networkFailure } from "../_net.ts";
 import { app } from "../../src/main.ts";
 import { _setResolverForTests } from "../../src/net/egress.ts";
 import { encryptBlob } from "../../src/crypto/blob.ts";
@@ -135,8 +136,7 @@ test("AC-59.3: /api/test-proxy n'accuse plus l'amont d'une panne locale", async 
 
 test("AC-59.4: un echec reseau reel garde reason upstream_unreachable sur /api/test-proxy", async () => {
   publicResolver();
-  globalThis.fetch = (() =>
-    Promise.reject(new TypeError("error sending request"))) as typeof globalThis.fetch;
+  globalThis.fetch = (() => Promise.reject(networkFailure())) as typeof globalThis.fetch;
   try {
     const res = await post("/api/test-proxy", {
       method: "GET",
@@ -229,8 +229,7 @@ test("AC-59.8: une panne reseau reelle sur le forward proxy reste un 502 upstrea
   delete process.env.FGP_EGRESS_ALLOW_PRIVATE;
   const blob = await makeProxyBlob("https://api.example.com");
   publicResolver();
-  globalThis.fetch = (() =>
-    Promise.reject(new TypeError("error sending request"))) as typeof globalThis.fetch;
+  globalThis.fetch = (() => Promise.reject(networkFailure())) as typeof globalThis.fetch;
   try {
     const res = await app.request(`/${blob}/v1/items`, {
       headers: { "X-FGP-Key": PROXY_CLIENT_KEY },
@@ -269,6 +268,36 @@ test("AC-59.9: une panne locale pendant le forward proxy sort en 500, pas en 502
     assertEquals(res.status, 500);
     assertEquals(body.error, "internal_error");
     assertNotEquals(body.error, "upstream_unreachable");
+  } finally {
+    delete process.env.FGP_SALT;
+    restore();
+  }
+});
+
+test("AC-60.3: une TypeError locale levee par fetch sort en 500, pas en 502 amont", async () => {
+  _resetStoreForTests();
+  process.env.FGP_SALT = PROXY_SERVER_SALT;
+  delete process.env.FGP_EGRESS_ALLOW_PRIVATE;
+  const blob = await makeProxyBlob("https://api.example.com");
+  publicResolver();
+  // Ce qu'undici leve quand la requete est mal construite, avant tout socket : la meme forme
+  // que l'option duplex manquante qui a rendu 502 sur toute requete a corps, accusant un
+  // amont que rien n'avait sollicite.
+  globalThis.fetch = (() =>
+    Promise.reject(
+      new TypeError("RequestInit: duplex option is required when sending a body."),
+    )) as typeof globalThis.fetch;
+  silenceUnhandledErrorLog();
+  try {
+    const res = await app.request(`/${blob}/v1/items`, {
+      method: "POST",
+      headers: { "X-FGP-Key": PROXY_CLIENT_KEY, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const body = await res.json();
+
+    assertEquals(res.status, 500);
+    assertEquals(body.error, "internal_error");
   } finally {
     delete process.env.FGP_SALT;
     restore();

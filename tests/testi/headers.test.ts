@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { Hono } from "hono";
 
-import { assertEquals } from "../_assert.ts";
+import { assertEquals, assertExists } from "../_assert.ts";
 import { encryptBlob } from "../../src/crypto/blob.ts";
 import { proxyMiddleware } from "../../src/middleware/proxy.ts";
 import { _resetStoreForTests } from "../../src/auth/cache.ts";
@@ -53,7 +53,7 @@ async function makeBlob(scopes: string[]): Promise<string> {
 
 test("AC-9.1: X-FGP-Key header is not forwarded to target", async () => {
   setup();
-  let capturedHeaders: Headers | null = null;
+  let capturedHeaders = null as Headers | null;
 
   globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -84,8 +84,9 @@ test("AC-9.1: X-FGP-Key header is not forwarded to target", async () => {
     headers: { "X-FGP-Key": CLIENT_KEY },
   });
 
-  assertEquals(capturedHeaders!.get("X-FGP-Key"), null);
-  assertEquals(capturedHeaders!.get("Authorization"), "Bearer mock-bearer");
+  assertExists(capturedHeaders);
+  assertEquals(capturedHeaders.get("X-FGP-Key"), null);
+  assertEquals(capturedHeaders.get("Authorization"), "Bearer mock-bearer");
   teardown();
 });
 
@@ -164,7 +165,7 @@ test("AC-17.14: non-JSON (text/html) response forwarded with original Content-Ty
 
 test("AC-9.2: Host header is stripped before forwarding", async () => {
   setup();
-  let capturedHeaders: Headers | null = null;
+  let capturedHeaders = null as Headers | null;
 
   globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -195,7 +196,8 @@ test("AC-9.2: Host header is stripped before forwarding", async () => {
     headers: { "X-FGP-Key": CLIENT_KEY, Host: "fgp.example.com" },
   });
 
-  assertEquals(capturedHeaders!.get("Host"), null);
+  assertExists(capturedHeaders);
+  assertEquals(capturedHeaders.get("Host"), null);
   teardown();
 });
 

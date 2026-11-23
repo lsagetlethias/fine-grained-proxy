@@ -1,6 +1,6 @@
 import { test } from "node:test";
 
-import { assertEquals } from "../_assert.ts";
+import { assertEquals, assertExists } from "../_assert.ts";
 import { app } from "../../src/main.ts";
 
 test("AC-12.1: GET /healthz returns 200 ok", async () => {
@@ -39,11 +39,11 @@ test('AC-10.3.1: GET / contains <script defer src="/static/client.js" versionne'
   // le motif porte sur ce que le test garde, un script differe vers un client.js versionne,
   // et non sur la serialisation d'un attribut booleen que rien ne specifie.
   const match = body.match(/<script defer(?:="")? src="(\/static\/client\.js\?v=[^"]+)"/);
-  assertEquals(match !== null, true);
+  assertExists(match);
 
   // L'URL versionnee doit etre servie : sans cette requete, un service statique qui
   // rejetterait la query casserait tous les assets d'un coup sans faire echouer le test.
-  const asset = await app.request(match![1]);
+  const asset = await app.request(match[1]);
   assertEquals(asset.status, 200);
   await asset.body?.cancel();
 });
