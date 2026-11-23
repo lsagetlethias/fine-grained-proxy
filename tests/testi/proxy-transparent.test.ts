@@ -2,6 +2,7 @@ import { test } from "node:test";
 import { Hono } from "hono";
 
 import { assertEquals } from "../_assert.ts";
+import { networkFailure } from "../_net.ts";
 import { encryptBlob } from "../../src/crypto/blob.ts";
 import { proxyMiddleware } from "../../src/middleware/proxy.ts";
 import { _resetStoreForTests } from "../../src/auth/cache.ts";
@@ -513,10 +514,10 @@ test("AC-17.30: fetch throw all network modes returns 502 upstream_unreachable",
   const blob = await makeBlob(["*:*"]);
 
   const networkErrors = [
-    new TypeError("fetch failed: connection refused"),
-    new TypeError("fetch failed: dns lookup error"),
+    networkFailure("ECONNREFUSED"),
+    networkFailure("ENOTFOUND"),
     new DOMException("timeout", "TimeoutError"),
-    new TypeError("fetch failed: tls handshake error"),
+    networkFailure("ERR_TLS_CERT_ALTNAME_INVALID"),
   ];
 
   for (const err of networkErrors) {

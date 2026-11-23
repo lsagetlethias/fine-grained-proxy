@@ -2,6 +2,7 @@ import { test } from "node:test";
 import { Hono } from "hono";
 
 import { assertEquals } from "../_assert.ts";
+import { networkFailure } from "../_net.ts";
 import { encryptBlob } from "../../src/crypto/blob.ts";
 import { proxyMiddleware } from "../../src/middleware/proxy.ts";
 import { _resetStoreForTests } from "../../src/auth/cache.ts";
@@ -107,7 +108,7 @@ test("integration: target with trailing slash does not produce double slash", as
 test("AC-17.29: fetch throw returns 502 upstream_unreachable + X-FGP-Source: proxy", async () => {
   setup();
   globalThis.fetch = (() => {
-    return Promise.reject(new Error("Connection refused"));
+    return Promise.reject(networkFailure());
   }) as typeof globalThis.fetch;
 
   const app = createApp();

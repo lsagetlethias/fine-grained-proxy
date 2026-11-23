@@ -74,3 +74,8 @@ export async function assertRejects(
   }
   return thrown;
 }
+
+export function assertExists<T>(actual: T, msg?: string): asserts actual is NonNullable<T> {
+  if (actual !== null && actual !== undefined) return;
+  assert.fail(msg ?? `Expected actual: "${actual}" to not be null or undefined.`);
+}

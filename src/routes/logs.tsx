@@ -1,4 +1,4 @@
-import { Context } from "hono";
+import type { Context } from "hono";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 
 import { type BlobConfig, decryptBlob, isExpired } from "../crypto/blob.ts";

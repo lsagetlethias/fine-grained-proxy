@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { Hono } from "hono";
 
-import { assertEquals } from "../_assert.ts";
+import { assertEquals, assertExists } from "../_assert.ts";
 import { encryptBlob } from "../../src/crypto/blob.ts";
 import { blobHeaderProxy, proxyMiddleware } from "../../src/middleware/proxy.ts";
 import { _resetStoreForTests } from "../../src/auth/cache.ts";
@@ -95,7 +95,7 @@ test("AC-14.1: Header blob mode, requête basique GET forward 200", async () => 
 test("AC-14.2: Header blob mode, X-FGP-Blob et X-FGP-Key strippés avant forward", async () => {
   setup();
   try {
-    let capturedHeaders: Headers | null = null;
+    let capturedHeaders = null as Headers | null;
 
     globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
@@ -118,8 +118,9 @@ test("AC-14.2: Header blob mode, X-FGP-Blob et X-FGP-Key strippés avant forward
       headers: { "X-FGP-Blob": blob, "X-FGP-Key": CLIENT_KEY },
     });
 
-    assertEquals(capturedHeaders!.get("X-FGP-Blob"), null);
-    assertEquals(capturedHeaders!.get("X-FGP-Key"), null);
+    assertExists(capturedHeaders);
+    assertEquals(capturedHeaders.get("X-FGP-Blob"), null);
+    assertEquals(capturedHeaders.get("X-FGP-Key"), null);
   } finally {
     teardown();
   }

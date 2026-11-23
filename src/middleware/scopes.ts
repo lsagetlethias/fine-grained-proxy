@@ -112,6 +112,7 @@ function resolveObjectPath(body: unknown, dotPath: string): { found: boolean; va
     if (current === null || current === undefined || typeof current !== "object") {
       return { found: false, value: undefined };
     }
+    // biome-ignore lint/suspicious/noPrototypeBuiltins: ce module est aussi bundle pour le navigateur en es2020, ou Object.hasOwn n'existe pas et qu'esbuild ne polyfille pas.
     if (!Object.prototype.hasOwnProperty.call(current, key)) {
       return { found: false, value: undefined };
     }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 
-import { assertEquals, assertStringIncludes } from "../_assert.ts";
+import { assertEquals, assertExists, assertStringIncludes } from "../_assert.ts";
 import { renderLlmsTxt } from "../../src/routes/llms.ts";
 
 const ORIGIN = "https://fgp.example.com";
@@ -41,11 +41,11 @@ test("AC-40.3: un blockquote de resume suit immediatement le titre", () => {
 test("AC-40.4: aucun titre dans le bloc de prose", () => {
   const headings = headingLines();
   const firstH2 = headings.find((h) => h.level === 2);
-  assertEquals(firstH2 !== undefined, true, "le document doit avoir au moins une section H2");
+  assertExists(firstH2, "le document doit avoir au moins une section H2");
 
   // La convention interdit les titres dans le bloc de prose : c'est ce qui permet a un
   // parseur llms.txt naif de continuer a fonctionner.
-  const inProse = headings.filter((h) => h.index > 0 && h.index < firstH2!.index);
+  const inProse = headings.filter((h) => h.index > 0 && h.index < firstH2.index);
   assertEquals(inProse, [], "un titre s'est glisse dans le bloc de prose");
 });
 
@@ -104,7 +104,8 @@ test("AC-40.8: les URLs cles sont presentes et absolues sur l'origine", () => {
 
 test("AC-40.8: les liens des sections H2 pointent vers l'origine ou le repo", () => {
   const headings = headingLines();
-  const firstH2 = headings.find((h) => h.level === 2)!;
+  const firstH2 = headings.find((h) => h.level === 2);
+  assertExists(firstH2);
   const links = [...doc.slice(doc.indexOf(lines[firstH2.index])).matchAll(/\]\(([^)]+)\)/g)].map(
     (m) => m[1],
   );

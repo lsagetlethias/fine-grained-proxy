@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { Hono } from "hono";
 
-import { assertEquals } from "../_assert.ts";
+import { assertEquals, assertExists } from "../_assert.ts";
 import { encryptBlob } from "../../src/crypto/blob.ts";
 import { proxyMiddleware } from "../../src/middleware/proxy.ts";
 import { _resetStoreForTests } from "../../src/auth/cache.ts";
@@ -58,7 +58,8 @@ async function call(headers: Record<string, string>, auth = "header:X-API-Key") 
     headers: { "X-FGP-Key": CLIENT_KEY, ...headers },
   });
   await res.body?.cancel();
-  return captured!;
+  assertExists(captured);
+  return captured;
 }
 
 test("AC-45.1: l'Authorization de l'appelant n'atteint pas l'upstream", async () => {

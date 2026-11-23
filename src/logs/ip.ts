@@ -85,6 +85,6 @@ export function extractClientIp(
   }
 
   const real = headers.get("x-real-ip");
-  if (real && real.trim()) return real.trim();
+  if (real?.trim()) return real.trim();
   return remoteAddr;
 }
