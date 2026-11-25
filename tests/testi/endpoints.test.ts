@@ -22,6 +22,30 @@ test("AC-12.2: GET /api/salt returns salt from env", async () => {
   delete process.env.FGP_SALT;
 });
 
+test("AC-58.16: FGP_SALT absente fait repondre 500 a /api/salt, jamais un salt vide", async () => {
+  delete process.env.FGP_SALT;
+  const originalConsoleError = console.error;
+  console.error = () => {};
+  try {
+    const res = await app.request("/api/salt");
+    const body = await res.json();
+
+    assertEquals(res.status, 500);
+    assertEquals(body.error, "server_error");
+    assertEquals(body.salt, undefined, "un salt vide a ete servi comme si tout allait bien");
+    assertEquals(res.headers.get("cache-control"), "no-store");
+
+    // L'endpoint de diagnostic et le flux proxy doivent dire la meme chose de l'instance.
+    const proxy = await app.request(`/${"b".repeat(96)}/v1/items`, {
+      headers: { "X-FGP-Key": "endpoints-key-0123456789abcdef" },
+    });
+    assertEquals(proxy.status, 500);
+    assertEquals((await proxy.json()).error, "internal_error");
+  } finally {
+    console.error = originalConsoleError;
+  }
+});
+
 test("AC-12.3: GET / returns HTML page", async () => {
   const res = await app.request("/");
 

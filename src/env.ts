@@ -33,7 +33,7 @@ export function readEnvFlag(name: EnvName): boolean {
 // Variables que l'hote et le runtime doivent conserver. Retirer PATH, HOME ou TMPDIR
 // casserait le processus ; retirer les NODE_* desactiverait des reglages legitimes du
 // lanceur, dont NODE_EXTRA_CA_CERTS sans lequel une sortie TLS cesse de valider.
-const HOST_ENV_NAMES = [
+export const HOST_ENV_NAMES = [
   "PATH",
   "HOME",
   "PWD",

@@ -24,9 +24,8 @@ Le gestionnaire de paquets vient du champ `packageManager` de `package.json` (`p
 
 `static/`, `src/ui/changelog-data.ts` et `dist/` ne sont pas commites. Tout est construit au deploiement, et il y a un piege.
 
-- Le script `build` compile les assets de l'interface : CSS Tailwind, bundles client, `static/version.txt`, `src/ui/changelog-data.ts`.
-- Le bundle serveur `dist/main.js` vient de `build:server`.
-- `build:prod` enchaine les deux, c'est lui qui produit un slug complet.
+- Le script `build` compile les assets de l'interface (CSS Tailwind, bundles client, `static/version.txt`, `src/ui/changelog-data.ts`) **et** le bundle serveur `dist/main.js`, par `build:server`.
+- C'est le seul script que le buildpack execute. `build:server` doit donc rester dans `build`, sinon le slug part sans `dist/main.js`.
 
 **Le bundle serveur ne peut pas etre construit au demarrage du dyno.** Les `devDependencies` sont elaguees apres la phase de build : esbuild, Tailwind et tsx ne sont plus la au boot. Une commande `web` qui tenterait de builder echouerait, et le dyno ne passerait jamais le health check TCP. Verifiez dans le log de build que `dist/main.js` a ete produit avant le demarrage.
 
@@ -37,12 +36,12 @@ Corollaire agreable : le serveur tourne depuis un bundle unique qui embarque ses
 Le `Procfile` a la racine du repo :
 
 ```
-web: node --permission --allow-net --allow-fs-read=./static --allow-fs-read=./dist dist/main.js
+web: node --permission --allow-net --allow-fs-read=./static dist/main.js
 ```
 
 Pas de flag de port : le serveur lit `PORT` directement, et Scalingo l'injecte.
 
-`--permission` active le systeme de permissions de Node. Il refuse par defaut les processus fils, les threads, les addons natifs et le FFI, et il restreint la lecture disque aux deux repertoires declares. **Il n'y a aucun equivalent de `--allow-env` dans Node** : le processus lit tout `process.env`, et avec lui toutes les variables que Scalingo injecte. C'est le cout assume de la migration, documente dans l'ADR-0011. Ne retirez pas `--permission` pour faire taire une erreur d'acces : elargir une permission pour contourner un refus annule le durcissement.
+`--permission` active le systeme de permissions de Node. Il refuse par defaut les processus fils, les threads, les addons natifs et le FFI, et il restreint la lecture disque a `static/`, Node autorisant implicitement la lecture du script d'entree. **Il n'y a aucun equivalent de `--allow-env` dans Node.** Au demarrage, `lockdownEnv()` retire de `process.env` toute variable absente du registre `ENV_NAMES` et de la liste des variables de l'hote, et le log de boot en donne le nombre (`[fgp] env lockdown: N variables hors registre retirees`). Une variable que vous positionnez sans qu'elle figure au registre est donc effacee, et le serveur retombe sur son defaut. Les lectures faites au chargement des modules echappent a cette purge, c'est le cout assume de la migration, documente dans l'ADR-0011. Ne retirez pas `--permission` pour faire taire une erreur d'acces : elargir une permission pour contourner un refus annule le durcissement.
 
 ### 5. Configurer les variables d'environnement
 
