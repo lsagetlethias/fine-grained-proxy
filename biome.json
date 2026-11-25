@@ -4,6 +4,7 @@
   "files": {
     "includes": [
       "**",
+      "!.claude/**",
       "!docs/**",
       "!**/*.md",
       "!static/**",

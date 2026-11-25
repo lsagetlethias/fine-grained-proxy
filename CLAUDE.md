@@ -26,7 +26,7 @@
 - **Crypto** : Web Crypto API native (AES-256-GCM, PBKDF2). Native en Node comme elle l'était en Deno, la migration n'y a rien changé.
 - **CSS** : Tailwind CSS 3 build-time (pas de CDN) vers `static/styles.css`
 - **Exécution du TypeScript** : tsx en développement et pour les tests, bundle esbuild unique `dist/main.js` en production
-- **Tests** : `node:test` + tsx, assertions par `tests/_assert.ts` qui porte le contrat de `@std/assert` sur `node:assert/strict`. Structure `tests/testu/` (unit), `tests/testi/` (integration), `tests/teste2e/` (e2e, vide, un `todo` y tient le trou ouvert). Chaque fichier de test tourne dans **son propre processus**, là où `deno test` les partageait : une bascule d'environnement dans un fichier n'atteint plus les autres.
+- **Tests** : `node:test` + tsx, assertions par `tests/_assert.ts` qui porte le contrat de `@std/assert` sur `node:assert/strict`. Structure `tests/testu/` (unit), `tests/testi/` (integration), `tests/teste2e/` (e2e : les seuls tests qui ouvrent de vrais sockets. `production-launch.test.ts` lance un bundle frais sous la commande exacte du `Procfile`, c'est la seule couverture du modèle de permissions et de l'appel à `lockdownEnv()`). Chaque fichier de test tourne dans **son propre processus**, là où `deno test` les partageait : une bascule d'environnement dans un fichier n'atteint plus les autres.
 - **Lint/Format** : Biome (`biome.json`), un seul binaire pour les deux. Quatre règles `a11y` et `useBiomeIgnoreFolder` y sont coupées nommément : les premières demandent de changer le DOM rendu, ce qui n'est pas du ressort d'une migration, la dernière conseille une forme `!dossier/` qui n'exclut rien dans Biome 2.6.8.
 
 ## Scripts (pnpm)
