@@ -623,7 +623,7 @@ Les messages des erreurs FGP (`X-FGP-Source: proxy`) sont **volontairement gén�
 | **403 Forbidden** | Body filters requis mais content-type non JSON | `{"error": "scope_denied", "message": "Body filters require application/json content type"}` |
 | **400 Bad Request** | Le blob porte une regex hors du dialecte autorisé (ADR-0010) | `{"error": "unsupported_regex", "message": "..."}` |
 | **403 Forbidden** | La cible du blob n'est pas une destination publique (ADR-0009) | `{"error": "target_forbidden", "message": "Target is not reachable by policy"}` |
-| **413 Payload Too Large** | Corps de requête trop volumineux pour être inspecté, quand un body filter ou la capture detailed est actif | `{"error": "payload_too_large", "message": "Request body is too large to inspect"}` |
+| **413 Payload Too Large** | Corps de requête trop volumineux pour être inspecté par un body filter (512 Ko). La capture detailed seule ne refuse jamais une requête, elle tronque | `{"error": "payload_too_large", "message": "Request body is too large to inspect"}` |
 | **410 Gone** | Le TTL du blob est expiré | `{"error": "token_expired", "message": "This token has expired"}` |
 | **414 URI Too Long** | Blob base64url > 4 KB | `{"error": "blob_too_large", "message": "Encrypted blob exceeds maximum size"}` |
 | **500 Internal Server Error** | Exception non catchée dans le proxy (bug FGP) | `{"error": "internal_error", "message": "Internal proxy error"}` |
@@ -1726,7 +1726,7 @@ Le `target` upstream n'est **pas** inclus dans les entries network.
 | Champ | Description |
 |-------|-------------|
 | `bodyEncrypted` | Body request chiffré AES-256-GCM avec la clé client dérivée (cf. 14.8). Stocké gzippé avant chiffrement. **Absent du JSON** (pas de chaîne vide) si `truncated: true`. |
-| `truncated` | `true` si le body gzippé dépasse `FGP_LOGS_DETAILED_MAX_KB` : le body est alors **entièrement omis** (pas de troncature partielle, qui fausserait un déchiffrement), le champ `bodyEncrypted` est omis et seul le flag `truncated: true` subsiste. |
+| `truncated` | `true` si le body brut ou gzippé dépasse `FGP_LOGS_DETAILED_MAX_KB` : le body est alors **entièrement omis** (pas de troncature partielle, qui fausserait un déchiffrement), le champ `bodyEncrypted` est omis et seul le flag `truncated: true` subsiste. |
 
 Les events `network` et `detailed` partagent le même `ts` quand les deux sont émis pour la même requête. Le client UI les corrèle par timestamp.
 
@@ -1753,7 +1753,7 @@ Objectif : même en cas de dump mémoire du serveur FGP, le contenu des bodies c
 
 1. Le proxy lit le body request (déjà disponible pour le matching body filters, cf. section 11.5).
 2. Le body est compressé (gzip).
-3. Si la taille compressée dépasse `FGP_LOGS_DETAILED_MAX_KB` → entry marquée `truncated: true`, body omis, on passe à l'étape suivante avec un body vide.
+3. Si la taille brute (lecture arrêtée au plafond, ADR-0010 D7) ou compressée dépasse `FGP_LOGS_DETAILED_MAX_KB` → entry marquée `truncated: true`, body omis, on passe à l'étape suivante avec un body vide.
 4. Sinon, le body compressé est chiffré AES-256-GCM avec la **même clé dérivée** que le blob (`PBKDF2(client_key + server_salt)`), IV 12 bytes aléatoire.
 5. Le résultat (IV || ciphertext || tag) est encodé en base64url et stocké dans `bodyEncrypted`.
 

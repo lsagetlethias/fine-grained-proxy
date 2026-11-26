@@ -5,6 +5,11 @@ import { assertEquals } from "../_assert.ts";
 import { encryptBlob } from "../../src/crypto/blob.ts";
 import { proxyMiddleware } from "../../src/middleware/proxy.ts";
 import { _resetStoreForTests } from "../../src/auth/cache.ts";
+import { computeBlobId } from "../../src/logs/blob-id.ts";
+import {
+  _getDetailedBufferForTests,
+  _resetStoreForTests as resetLogsStore,
+} from "../../src/logs/store.ts";
 import type { Scope } from "../../src/middleware/scopes.ts";
 
 const CLIENT_KEY = "body-read-test-key-0123456789abc";
@@ -12,17 +17,20 @@ const SERVER_SALT = "body-read-salt";
 const DETAILED_MAX_KB = 8;
 
 const originalFetch = globalThis.fetch;
+let upstreamBytes: number[] = [];
 
 function setup() {
   _resetStoreForTests();
+  resetLogsStore();
+  upstreamBytes = [];
   process.env.FGP_SALT = SERVER_SALT;
   process.env.FGP_EGRESS_ALLOW_PRIVATE = "1";
   process.env.FGP_LOGS_ENABLED = "1";
   process.env.FGP_LOGS_DETAILED_MAX_KB = String(DETAILED_MAX_KB);
-  globalThis.fetch = (() =>
-    Promise.resolve(
-      new Response(JSON.stringify({ ok: true }), { status: 200 }),
-    )) as typeof globalThis.fetch;
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    upstreamBytes.push((await new Response(init?.body ?? null).arrayBuffer()).byteLength);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof globalThis.fetch;
 }
 
 function teardown() {
@@ -85,27 +93,37 @@ test("AC-47.7: quand seule la capture detailed a besoin du corps, la lecture s'a
     const detailedSeul = await makeBlob(SANS_FILTRE);
     const avecFiltre = await makeBlob(AVEC_FILTRE);
 
-    // Lire 512 Ko pour n'en garder que 8 serait du gaspillage sur le chemin chaud : la
-    // lecture s'arrete peu apres le plafond de capture et la requete est refusee la.
+    // Le depassement du plafond de capture tronque la capture, il ne refuse jamais la
+    // requete : l'amont recoit le corps entier et l'entree detailed est marquee tronquee,
+    // sans corps chiffre.
+    assertEquals(await poste(detailedSeul, INTERMEDIAIRE), 200);
     assertEquals(
-      await poste(detailedSeul, INTERMEDIAIRE),
-      413,
-      "la capture detailed lit au-dela de son propre plafond",
+      (upstreamBytes.at(-1) ?? 0) > INTERMEDIAIRE,
+      true,
+      "l'amont n'a pas recu le corps entier",
     );
+    const detailed = _getDetailedBufferForTests(await computeBlobId(detailedSeul));
+    assertEquals(detailed.length, 1);
+    assertEquals((detailed[0] as { truncated?: boolean }).truncated, true);
+    assertEquals("bodyEncrypted" in detailed[0], false);
 
-    // Meme corps, meme capture detailed, mais un body filter en plus : le besoin change,
-    // le plafond aussi, et la requete passe. Sans ce cas, un plafond global rabaisse a
-    // 8 Ko rendrait l'assertion precedente verte tout en cassant l'inspection des corps.
+    // Meme corps, meme capture detailed, mais un body filter en plus : l'inspection a besoin
+    // du corps entier et lit jusqu'a son propre plafond.
     assertEquals(
       await poste(avecFiltre, INTERMEDIAIRE),
       200,
       "un body filter doit pouvoir inspecter bien au-dela du plafond de capture",
     );
 
-    // Bornes de part et d'autre : sous le plafond de capture la requete passe, et le
-    // plafond d'inspection reste celui de l'ADR-0010 D7.
+    // Bornes : sous le plafond de capture le corps est capture et chiffre, et le
+    // plafond d'inspection reste celui de l'ADR-0010 D7. Sans body filter, meme 1 Mo passe.
+    resetLogsStore();
     assertEquals(await poste(detailedSeul, 1024), 200);
+    const petit = _getDetailedBufferForTests(await computeBlobId(detailedSeul));
+    assertEquals((petit[0] as { truncated?: boolean }).truncated, false);
     assertEquals(await poste(avecFiltre, 1024 * 1024), 413);
+    assertEquals(await poste(detailedSeul, 1024 * 1024), 200);
+    assertEquals((upstreamBytes.at(-1) ?? 0) > 1024 * 1024, true);
   } finally {
     teardown();
   }

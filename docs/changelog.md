@@ -1,5 +1,9 @@
 # Changelog
 
+## 26 novembre 2026
+
+- Correction : avec les logs détaillés activés et sans body filter, toute requête JSON de plus de 32 Ko était refusée en `413 payload_too_large`. Elle est désormais transmise entière, et seule l'entrée de log est marquée tronquée, comme le prévoyait la documentation
+
 ## 19 novembre 2026
 
 - Le proxy tourne désormais sur Node. Rien ne change pour vos URLs FGP : vos blobs v2 à v5 restent valides, aucune régénération n'est nécessaire

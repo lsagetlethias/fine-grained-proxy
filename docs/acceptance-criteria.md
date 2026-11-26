@@ -3166,7 +3166,7 @@ Toutes ces limites decoulent du critere D0 : **aucune primitive optionnelle ne d
 
 **Given** un blob avec capture detailed active et **sans** body filter
 **When** un corps depassant `FGP_LOGS_DETAILED_MAX_KB` est presente
-**Then** la lecture s'arrete peu apres ce plafond, le reste etant de toute facon tronque a la capture. Lire 512 Ko pour n'en garder que 32 Ko serait du gaspillage sur le chemin chaud
+**Then** la lecture s'arrete au plafond, l'entree detailed est marquee `truncated` sans corps chiffre, et la requete est forwardee entiere a l'amont, jamais refusee. Lire 512 Ko pour n'en garder que 32 Ko serait du gaspillage sur le chemin chaud
 
 ### AC-47.8 Toute decompression est bornee en sortie
 

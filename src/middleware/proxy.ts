@@ -310,18 +310,17 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
   let rawBodyBytes: Uint8Array | null = null;
 
   if (needsRawBody) {
+    const inspectsBody = hasBodyMethod && scopesHaveBodyFilters;
     // Quand seule la capture detailed a besoin du corps, inutile de lire au-dela de ce
-    // qui sera de toute facon tronque.
-    const limit =
-      hasBodyMethod && scopesHaveBodyFilters
-        ? MAX_BUFFERED_BODY
-        : readLogsConfig().detailedMaxKb * 1024 + 1;
+    // qui sera de toute facon tronque. Un depassement tronque la capture et ne refuse
+    // jamais la requete : seule l'inspection par un body filter a besoin du corps entier.
+    const limit = inspectsBody ? MAX_BUFFERED_BODY : readLogsConfig().detailedMaxKb * 1024;
     const cloned = c.req.raw.clone().body;
     rawBodyBytes = cloned ? await readBodyBounded(cloned, limit) : new Uint8Array(0);
-    if (rawBodyBytes === null) {
+    if (rawBodyBytes === null && inspectsBody) {
       return jsonError(c, 413, "payload_too_large", "Request body is too large to inspect");
     }
-    if (hasBodyMethod && scopesHaveBodyFilters) {
+    if (inspectsBody && rawBodyBytes) {
       if (isJsonContent) {
         try {
           parsedBody = JSON.parse(new TextDecoder().decode(rawBodyBytes));
@@ -511,7 +510,7 @@ async function finishWithCapture(
       queryParamNames: extractQueryParamNames(new URL(c.req.url).search),
     });
 
-    if (shouldCaptureDetailed && rawBodyBytes) {
+    if (shouldCaptureDetailed) {
       await captureDetailed({
         blobId,
         method,
