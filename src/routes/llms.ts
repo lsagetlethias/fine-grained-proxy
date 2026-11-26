@@ -112,7 +112,7 @@ Error codes produced by FGP on the proxy route (\`X-FGP-Source: proxy\`):
 - 403 \`scope_denied\`: no scope matches the method, path or body.
 - 403 \`target_forbidden\`: the target host is not a public address.
 - 410 \`token_expired\`: the blob TTL has elapsed.
-- 413 \`payload_too_large\`: the request body exceeds the inspection limit.
+- 413 \`payload_too_large\`: the request body exceeds the 512 KB inspection limit of a body filter. Detailed log capture alone never rejects a request, it truncates the capture.
 - 414 \`blob_too_large\`: the blob exceeds 4096 characters.
 - 500 \`internal_error\`: unexpected proxy failure.
 - 502 \`upstream_unreachable\`: the target API could not be reached at all.

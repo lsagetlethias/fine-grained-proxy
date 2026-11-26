@@ -199,9 +199,9 @@ test("AC-61.3: un corps proxifie avec capture detailed, puis lu par le flux SSE"
   );
   const headers = { "X-FGP-Blob": blob, "X-FGP-Key": CLIENT_KEY };
 
-  // Sous les 32 Ko de FGP_LOGS_DETAILED_MAX_KB : au-dessus, la capture detailed seule fait
-  // aujourd'hui repondre 413 au lieu de tronquer (defaut de main, suivi a part).
-  const payload = JSON.stringify({ data: "x".repeat(16 * 1024) });
+  // Au-dessus des 32 Ko de FGP_LOGS_DETAILED_MAX_KB : la capture est tronquee, la requete
+  // passe entiere.
+  const payload = JSON.stringify({ data: "x".repeat(64 * 1024) });
   const res = await fetch(`${baseUrl}/v1/items`, {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },

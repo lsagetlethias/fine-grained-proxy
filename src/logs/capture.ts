@@ -115,7 +115,8 @@ export interface DetailedContext {
   blobId: string;
   method: string;
   path: string;
-  bodyRaw: Uint8Array;
+  /** null quand le corps a depasse le plafond de capture a la lecture. */
+  bodyRaw: Uint8Array | null;
   derivedKey: CryptoKey;
   ts: number;
 }
@@ -124,10 +125,10 @@ export async function captureDetailed(ctx: DetailedContext): Promise<void> {
   const cfg = readLogsConfig();
   const maxBytes = cfg.detailedMaxKb * 1024;
 
-  const compressed = await gzip(ctx.bodyRaw);
+  const compressed = ctx.bodyRaw ? await gzip(ctx.bodyRaw) : null;
 
   let entry: DetailedEntry;
-  if (compressed.length > maxBytes) {
+  if (compressed === null || compressed.length > maxBytes) {
     entry = {
       type: "detailed",
       ts: ctx.ts,
