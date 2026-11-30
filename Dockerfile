@@ -1,4 +1,7 @@
-FROM node:26-alpine AS builder
+# Le builder ne produit que du JavaScript independant de l'architecture (bundle et assets) :
+# il tourne sur la plateforme du runner, et seul le stage final est construit par cible.
+# Sans quoi tailwind et esbuild tourneraient sous emulation QEMU pour arm64.
+FROM --platform=$BUILDPLATFORM node:26-alpine AS builder
 
 WORKDIR /app
 
