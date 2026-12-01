@@ -32,15 +32,15 @@
     "verify": "node --run lint && node --run fmt:check && node --run check && node --run test"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.9",
+    "@hono/node-server": "^2.1.11",
     "@hono/swagger-ui": "^0.6.2",
     "@hono/zod-openapi": "1.6.3",
-    "hono": "^4.13.19",
+    "hono": "^4.13.23",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
-    "@types/node": "^26.6.6",
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.11",
     "concurrently": "^10.0.7",
     "esbuild": "^0.28.2",
     "tailwindcss": "^3.4.19",
