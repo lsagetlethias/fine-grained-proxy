@@ -34,7 +34,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          # Qualifie : un nom court prefere une branche homonyme au tag.
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
 
       # Le stage final ne fait que des COPY aujourd'hui, l'emulation ne sert qu'a ne pas
@@ -46,6 +47,8 @@ jobs:
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
+          # Labels OCI (revision) issus du checkout, pas du commit qui a declenche le run.
+          context: git
           images: ${{ env.IMAGE }}
           # latest=auto ne deplace pas latest sur une pre-release (v1.2.0-rc.1).
           flavor: |
