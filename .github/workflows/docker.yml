@@ -1,17 +1,26 @@
 name: Docker
 
 # Une image n'est publiee que pour une version : le tag semver est immuable, latest suit
-# la derniere version stable.
+# la derniere version stable. Release-please appelle ce workflow, le push de tag v* reste
+# la voie manuelle.
 on:
   push:
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag git de la version a publier (v1.2.3)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+# Jamais d'annulation : une version publiee a moitie laisserait un tag semver sans
+# toutes ses architectures.
 concurrency:
-  group: docker-${{ github.ref }}
-  cancel-in-progress: true
+  group: docker-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
@@ -25,6 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
 
       # Le stage final ne fait que des COPY aujourd'hui, l'emulation ne sert qu'a ne pas
@@ -40,8 +50,10 @@ jobs:
           # latest=auto ne deplace pas latest sur une pre-release (v1.2.0-rc.1).
           flavor: |
             latest=auto
+          # Sur workflow_call la ref est main : la version vient de l'input, et du tag pousse
+          # sinon.
           tags: |
-            type=semver,pattern={{version}}
+            type=semver,pattern={{version}},value=${{ inputs.tag || github.ref_name }}
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -51,7 +63,7 @@ jobs:
 
       - name: Resolve commit SHA
         id: sha
-        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "short=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
