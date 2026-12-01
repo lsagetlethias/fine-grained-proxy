@@ -24,7 +24,7 @@ S'il n'y est pas, **arrête-toi et dis-le au lead** au lieu de deviner. C'est d�
 
 ## Contexte technique
 
-L'UI de FGP est en JSX serveur (Hono) avec Tailwind CSS 3 compilé au build (pas de CDN), configuré dans `tailwind.config.js` avec les couleurs `fgp` et un dark mode piloté par `prefers-color-scheme`. Tes specs doivent utiliser des classes Tailwind réellement disponibles dans cette configuration.
+L'UI de FGP est en JSX serveur (Hono) avec Tailwind CSS 4 compilé au build (pas de CDN), configuré dans le bloc `@theme` de `src/ui/tailwind.css` avec les couleurs `fgp` et un dark mode piloté par `prefers-color-scheme`. Tes specs doivent utiliser des classes Tailwind réellement disponibles dans cette configuration.
 
 ## Responsabilités
 

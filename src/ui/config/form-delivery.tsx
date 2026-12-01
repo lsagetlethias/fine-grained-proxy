@@ -56,7 +56,7 @@ export function ByokSection() {
     <details id="byok-details" class="group rounded-md border border-gray-200 dark:border-gray-700">
       <summary
         id="byok-summary"
-        class="flex flex-wrap cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-fgp-700 hover:text-fgp-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fgp-500 focus-visible:ring-offset-2 rounded-md dark:text-fgp-300 dark:focus-visible:ring-offset-gray-900 [&::-webkit-details-marker]:hidden"
+        class="flex flex-wrap cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-fgp-700 hover:text-fgp-500 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-fgp-500 focus-visible:ring-offset-2 rounded-md dark:text-fgp-300 dark:focus-visible:ring-offset-gray-900 [&::-webkit-details-marker]:hidden"
       >
         <svg
           class="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-open:rotate-90"
@@ -101,7 +101,7 @@ export function ByokSection() {
             <button
               type="button"
               id="btn-byok-generate"
-              class="text-xs font-medium text-fgp-600 hover:text-fgp-800 focus:outline-none focus:underline dark:text-fgp-400 dark:hover:text-fgp-200"
+              class="text-xs font-medium text-fgp-600 hover:text-fgp-800 focus:outline-hidden focus:underline dark:text-fgp-400 dark:hover:text-fgp-200"
             >
               G&eacute;n&eacute;rer une cl&eacute; forte
             </button>
@@ -118,7 +118,7 @@ export function ByokSection() {
                 data-lpignore="true"
                 spellcheck={false}
                 aria-describedby="byok-warning byok-strength-label byok-hint"
-                class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-mono focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none aria-[invalid=true]:border-red-400 aria-[invalid=true]:focus:border-red-500 aria-[invalid=true]:focus:ring-red-500 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400 dark:aria-[invalid=true]:border-red-500"
+                class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-mono focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden aria-[invalid=true]:border-red-400 aria-[invalid=true]:focus:border-red-500 aria-[invalid=true]:focus:ring-red-500 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400 dark:aria-[invalid=true]:border-red-500"
               />
 
               {/* La jauge est fille du champ et non soeur de la rangee : soeur des
@@ -147,7 +147,7 @@ export function ByokSection() {
                 id="btn-byok-reveal"
                 aria-pressed="false"
                 aria-label="Afficher la cl&#233;"
-                class={`${CONTROL_H} w-[2.375rem] shrink-0 inline-flex items-center justify-center rounded-md border border-gray-300 p-2 text-gray-400 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-fgp-500 dark:border-gray-600 dark:hover:text-gray-200`}
+                class={`${CONTROL_H} w-[2.375rem] shrink-0 inline-flex items-center justify-center rounded-md border border-gray-300 p-2 text-gray-400 hover:text-gray-600 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 dark:border-gray-600 dark:hover:text-gray-200`}
               >
                 <EyeIcon />
               </button>
@@ -155,7 +155,7 @@ export function ByokSection() {
                 type="button"
                 id="btn-byok-copy"
                 data-copy="byok-key"
-                class={`${CONTROL_H} copy-btn shrink-0 inline-flex items-center justify-center rounded-md border border-gray-300 px-3 py-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-fgp-500 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700`}
+                class={`${CONTROL_H} copy-btn shrink-0 inline-flex items-center justify-center rounded-md border border-gray-300 px-3 py-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700`}
               >
                 Copier
               </button>
@@ -173,7 +173,7 @@ export function ByokSection() {
             id="byok-doc-link"
             data-goto-doc="doc-client-key"
             data-return-label="Cl&#233; personnalis&#233;e"
-            class="mt-1 text-xs font-medium text-fgp-600 hover:text-fgp-800 focus:outline-none focus:underline dark:text-fgp-400 dark:hover:text-fgp-200"
+            class="mt-1 text-xs font-medium text-fgp-600 hover:text-fgp-800 focus:outline-hidden focus:underline dark:text-fgp-400 dark:hover:text-fgp-200"
           >
             En savoir plus sur la cl&eacute; client
           </button>
@@ -189,7 +189,7 @@ export function GenerateSection() {
       <button
         type="submit"
         id="btn-generate"
-        class="w-full rounded-md bg-fgp-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-fgp-800 focus:outline-none focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed dark:focus:ring-offset-gray-900"
+        class="w-full rounded-md bg-fgp-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-fgp-800 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed dark:focus:ring-offset-gray-900"
       >
         Générer l'URL
       </button>

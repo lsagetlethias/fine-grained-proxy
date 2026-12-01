@@ -4,9 +4,9 @@ import type { QueryAndCondition, QueryFilterData, SelectOption } from "./types.t
 // sous-type sur « Valeur exacte », a aucune profondeur (§19.3), et une case « Requis » qui
 // porte sur le filtre entier.
 const INPUT_CLASS =
-  "w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+  "w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
 const SMALL_INPUT_CLASS =
-  "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+  "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
 const HINT_CLASS = "mt-1 text-xs text-gray-500 dark:text-gray-400";
 const ALERT_CAUTION_CLASS =
   "flex items-start gap-2 rounded-md border border-l-4 p-2 text-xs border-amber-200 border-l-amber-500 bg-amber-50 text-amber-800 dark:border-amber-700 dark:border-l-amber-500 dark:bg-amber-900/30 dark:text-amber-300";
@@ -212,7 +212,7 @@ function renderAndBlock(
       const btnRemove = document.createElement("button");
       btnRemove.type = "button";
       btnRemove.className =
-        "text-xs text-red-500 hover:text-red-700 dark:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-500 rounded px-1";
+        "text-xs text-red-500 hover:text-red-700 dark:text-red-400 focus:outline-hidden focus:ring-2 focus:ring-red-500 rounded-sm px-1";
       btnRemove.setAttribute("aria-label", "Supprimer la condition " + (index + 1));
       btnRemove.textContent = "✕";
       btnRemove.addEventListener("click", function () {
@@ -261,7 +261,7 @@ function renderAndBlock(
   const btnAdd = document.createElement("button");
   btnAdd.type = "button";
   btnAdd.className =
-    "text-sm text-sky-600 hover:text-sky-800 dark:text-sky-400 dark:hover:text-sky-200 focus:outline-none focus:underline";
+    "text-sm text-sky-600 hover:text-sky-800 dark:text-sky-400 dark:hover:text-sky-200 focus:outline-hidden focus:underline";
   btnAdd.textContent = "+ Ajouter une condition";
   btnAdd.addEventListener("click", function () {
     conditions.push({
@@ -314,7 +314,7 @@ function renderValuesBlock(
         const btnRemove = document.createElement("button");
         btnRemove.type = "button";
         btnRemove.className =
-          "shrink-0 rounded px-2 text-sm text-red-500 hover:text-red-700 dark:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-500";
+          "shrink-0 rounded-sm px-2 text-sm text-red-500 hover:text-red-700 dark:text-red-400 focus:outline-hidden focus:ring-2 focus:ring-red-500";
         btnRemove.setAttribute("aria-label", "Supprimer la valeur " + (index + 1));
         btnRemove.textContent = "✕";
         btnRemove.addEventListener("click", function () {
@@ -343,7 +343,7 @@ function renderValuesBlock(
   const btnAdd = document.createElement("button");
   btnAdd.type = "button";
   btnAdd.className =
-    "mt-1 text-sm text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-none focus:underline";
+    "mt-1 text-sm text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-hidden focus:underline";
   btnAdd.textContent = "+ Ajouter une valeur";
   btnAdd.addEventListener("click", function () {
     filter.values.push("");
@@ -393,7 +393,7 @@ function renderFilterBlock(
   const btnDelete = document.createElement("button");
   btnDelete.type = "button";
   btnDelete.className =
-    "text-sm text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 focus:outline-none focus:ring-2 focus:ring-red-500 rounded p-0.5";
+    "text-sm text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 focus:outline-hidden focus:ring-2 focus:ring-red-500 rounded-sm p-0.5";
   btnDelete.setAttribute("aria-label", "Supprimer le filtre query " + (index + 1));
   btnDelete.textContent = "🗑";
   btnDelete.addEventListener("click", function () {
@@ -485,7 +485,7 @@ function renderFilterBlock(
   requiredInput.id = requiredId;
   requiredInput.checked = filter.required === true;
   requiredInput.className =
-    "mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-fgp-600 focus:outline-none focus:ring-2 focus:ring-fgp-500 focus:ring-offset-1 dark:border-gray-600 dark:bg-gray-700 dark:focus:ring-offset-gray-800";
+    "mt-0.5 h-4 w-4 shrink-0 rounded-sm border-gray-300 accent-fgp-600 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 focus:ring-offset-1 dark:border-gray-600 dark:bg-gray-700 dark:focus:ring-offset-gray-800";
   requiredInput.setAttribute("aria-describedby", requiredHelpId);
   requiredInput.addEventListener("change", function () {
     filter.required = requiredInput.checked;
@@ -564,7 +564,7 @@ export function renderQuerySubSection(options: QuerySubSectionOptions): void {
   btnAdd.type = "button";
   btnAdd.id = addButtonId;
   btnAdd.className =
-    "mt-2 text-sm text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-none focus:underline";
+    "mt-2 text-sm text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-hidden focus:underline";
   btnAdd.textContent = "+ Ajouter un filtre query";
   btnAdd.addEventListener("click", function () {
     filters.push({

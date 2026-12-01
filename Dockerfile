@@ -14,7 +14,7 @@ RUN npm install -g corepack@latest && corepack enable
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
-COPY tsconfig.json tailwind.config.js ./
+COPY tsconfig.json ./
 COPY scripts/ scripts/
 COPY docs/ docs/
 COPY src/ src/

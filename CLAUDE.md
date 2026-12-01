@@ -24,14 +24,14 @@
 - **Framework** : Hono, servi par `@hono/node-server` (`serve` et `serveStatic`)
 - **Langage** : TypeScript (strict). Les imports relatifs portent leur extension `.ts` / `.tsx` explicite, résolue par `allowImportingTsExtensions` au type-check et par tsx et esbuild à l'exécution. Ne pas les retirer.
 - **Crypto** : Web Crypto API native (AES-256-GCM, PBKDF2). Native en Node comme elle l'était en Deno, la migration n'y a rien changé.
-- **CSS** : Tailwind CSS 3 build-time (pas de CDN) vers `static/styles.css`
+- **CSS** : Tailwind CSS 4 build-time (pas de CDN, `@tailwindcss/cli`) vers `static/styles.css`. Aucun fichier de config JS : le thème (couleurs `fgp`) vit dans le bloc `@theme` de `src/ui/tailwind.css`, avec les défauts v3 que la v4 a abandonnés (couleur de bordure, placeholder, curseur des boutons, atténuation des contrôles désactivés) restaurés en `@layer base`
 - **Exécution du TypeScript** : tsx en développement et pour les tests, bundle esbuild unique `dist/main.js` en production
 - **Tests** : `node:test` + tsx, assertions par `tests/_assert.ts` qui porte le contrat de `@std/assert` sur `node:assert/strict`. Structure `tests/testu/` (unit), `tests/testi/` (integration), `tests/teste2e/` (e2e : les seuls tests qui ouvrent de vrais sockets. `production-launch.test.ts` lance un bundle frais sous la commande exacte du `Procfile`, c'est la seule couverture du modèle de permissions et de l'appel à `lockdownEnv()`). Chaque fichier de test tourne dans **son propre processus**, là où `deno test` les partageait : une bascule d'environnement dans un fichier n'atteint plus les autres.
 - **Lint/Format** : Biome (`biome.json`), un seul binaire pour les deux. Quatre règles `a11y` et `useBiomeIgnoreFolder` y sont coupées nommément : les premières demandent de changer le DOM rendu, ce qui n'est pas du ressort d'une migration, la dernière conseille une forme `!dossier/` qui n'exclut rien dans Biome 2.6.8.
 
 ## Scripts (pnpm)
 Lancés par `pnpm run <nom>`, et `node --run <nom>` à l'intérieur des scripts composés pour ne pas dépendre du gestionnaire de paquets.
-- `build:css` : compile `src/ui/tailwind.css` vers `static/styles.css` (Tailwind CSS 3, minifié)
+- `build:css` : compile `src/ui/tailwind.css` vers `static/styles.css` (Tailwind CSS 4, minifié)
 - `build:client` : compile `src/ui/client.ts` et `src/ui/logs-client.ts` vers `static/` (esbuild, minifié)
 - `build:version` : résout le SHA git du commit et l'écrit dans `static/version.txt`
 - `build:changelog` : génère `src/ui/changelog-data.ts` depuis `docs/changelog.md`
@@ -81,7 +81,7 @@ src/
                     restore-filters.ts portent la logique pure sans DOM : tsconfig.json type-checke
                     les tests sous la config serveur, donc ce qui doit etre teste ne peut pas
                     toucher au DOM
-  ui/tailwind.css   source Tailwind (build-time vers static/styles.css)
+  ui/tailwind.css   source Tailwind et thème `@theme` (build-time vers static/styles.css)
 scripts/            version.ts (SHA de build vers static/version.txt), changelog.ts (génère
                     src/ui/changelog-data.ts depuis docs/changelog.md)
 tsconfig.json       config de type checking serveur et tests (noEmit, JSX hono)
@@ -89,7 +89,6 @@ tsconfig.client.json config de type checking du code navigateur (lib DOM, types:
 biome.json          lint et format
 Procfile            commande web Scalingo, alignée sur le CMD du Dockerfile
 dist/               bundle serveur de production (généré, gitignored)
-tailwind.config.js  config Tailwind (couleurs fgp, dark mode media)
 static/             assets compilés (client.js, styles.css), gitignored
 tests/
   testu/            tests unitaires

@@ -30,7 +30,7 @@ export function ExamplesPanel() {
                 Scalingo : lecture seule
               </a>
               <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">
+                <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm">
                   GET:/v1/apps/*
                 </code>{" "}
                 (scalingo-exchange, 1h)
@@ -44,11 +44,11 @@ export function ExamplesPanel() {
                 Scalingo : deploy PR
               </a>
               <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">
+                <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm">
                   GET:/v1/apps/my-app-pr*/deployments
                 </code>{" "}
                 +{" "}
-                <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">
+                <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm">
                   GET|POST:/v1/apps/my-app-pr*/deployments/*
                 </code>{" "}
                 (24h)
@@ -62,7 +62,7 @@ export function ExamplesPanel() {
                 API g&eacute;n&eacute;rique : lecture seule
               </a>
               <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">GET:*</code>{" "}
+                <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm">GET:*</code>{" "}
                 (bearer, 1h)
               </p>
             </li>
@@ -238,7 +238,7 @@ export function LogsPanel() {
           href="/logs"
           target="_blank"
           rel="noopener"
-          class="inline-flex items-center gap-1.5 text-sm font-medium text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-none focus:underline"
+          class="inline-flex items-center gap-1.5 text-sm font-medium text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-hidden focus:underline"
         >
           <span>
             Ouvrir la console <code class="font-mono">/logs</code>

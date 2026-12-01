@@ -73,7 +73,7 @@ function renderConditionNotBlock(
 
   const condNotTypeSelect = document.createElement("select");
   condNotTypeSelect.className =
-    "w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+    "w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
   populateSelect(condNotTypeSelect, [
     { value: "any", label: "Valeur exacte" },
     { value: "stringwildcard", label: "Pattern (wildcard)" },
@@ -98,7 +98,7 @@ function renderConditionNotBlock(
     const cnSubType = cond.notInnerSubType || "text";
     const cnSubSelect = document.createElement("select");
     cnSubSelect.className =
-      "w-24 flex-shrink-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+      "w-24 shrink-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
     populateSelect(cnSubSelect, [
       { value: "text", label: "Texte" },
       { value: "number", label: "Nombre" },
@@ -119,7 +119,7 @@ function renderConditionNotBlock(
     if (cnSubType === "boolean") {
       const cnBoolSel = document.createElement("select");
       cnBoolSel.className =
-        "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+        "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
       cnBoolSel.appendChild(createOption("true", "true", cond.notInnerValue === "true"));
       cnBoolSel.appendChild(createOption("false", "false", cond.notInnerValue === "false"));
       cnBoolSel.addEventListener("change", function () {
@@ -145,7 +145,7 @@ function renderConditionNotBlock(
         cnValInput.placeholder = "develop";
       }
       cnValInput.className =
-        "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+        "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
       cnValInput.addEventListener("input", function () {
         cond.notInnerValue = cnValInput.value;
         renderChips();
@@ -160,7 +160,7 @@ function renderConditionNotBlock(
       ? "^release\\/v\\d+"
       : "release/broken*";
     cnPatInput.className =
-      "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+      "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
     cnPatInput.addEventListener("input", function () {
       cond.notInnerValue = cnPatInput.value;
       renderChips();
@@ -241,7 +241,7 @@ function renderAndBlock(
 
       const condTypeSelect = document.createElement("select");
       condTypeSelect.className =
-        "w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+        "w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
       populateSelect(condTypeSelect, [
         { value: "any", label: "Valeur exacte" },
         { value: "stringwildcard", label: "Pattern (wildcard)" },
@@ -269,7 +269,7 @@ function renderAndBlock(
         condValRow.className = "flex gap-1";
         const condSubSelect = document.createElement("select");
         condSubSelect.className =
-          "w-24 flex-shrink-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+          "w-24 shrink-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
         populateSelect(condSubSelect, [
           { value: "text", label: "Texte" },
           { value: "number", label: "Nombre" },
@@ -294,7 +294,7 @@ function renderAndBlock(
         if (condSubType === "boolean") {
           const condBoolSel = document.createElement("select");
           condBoolSel.className =
-            "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+            "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
           condBoolSel.appendChild(createOption("true", "true", cond.value === "true"));
           condBoolSel.appendChild(createOption("false", "false", cond.value === "false"));
           condBoolSel.addEventListener("change", function () {
@@ -320,7 +320,7 @@ function renderAndBlock(
             condValInput.placeholder = "master";
           }
           condValInput.className =
-            "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+            "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
           condValInput.addEventListener("input", function () {
             cond.value = condValInput.value;
             renderChips();
@@ -334,7 +334,7 @@ function renderAndBlock(
         condSwInput.value = cond.value || "";
         condSwInput.placeholder = "release/*";
         condSwInput.className =
-          "w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+          "w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
         condSwInput.addEventListener("input", function () {
           cond.value = condSwInput.value;
           renderChips();
@@ -346,7 +346,7 @@ function renderAndBlock(
         condRxInput.value = cond.value || "";
         condRxInput.placeholder = "^release\\/v\\d+";
         condRxInput.className =
-          "w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+          "w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
         condRxInput.addEventListener("input", function () {
           cond.value = condRxInput.value;
           renderChips();
@@ -410,7 +410,7 @@ function renderNotBlock(
   const notTypeSelect = document.createElement("select");
   notTypeSelect.id = notTypeId;
   notTypeSelect.className =
-    "mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+    "mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
   populateSelect(notTypeSelect, [
     { value: "any", label: "Valeur exacte" },
     { value: "stringwildcard", label: "Pattern (wildcard)" },
@@ -446,7 +446,7 @@ function renderNotBlock(
     const notSubType = filterData.notInnerSubType || "text";
     const notSubTypeSelect = document.createElement("select");
     notSubTypeSelect.className =
-      "w-24 flex-shrink-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+      "w-24 shrink-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
     notSubTypeSelect.setAttribute("aria-label", "Type de la valeur exclue");
     populateSelect(notSubTypeSelect, [
       { value: "text", label: "Texte" },
@@ -473,7 +473,7 @@ function renderNotBlock(
       const notBoolSelect = document.createElement("select");
       notBoolSelect.id = notValInputId;
       notBoolSelect.className =
-        "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+        "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
       notBoolSelect.setAttribute("aria-label", "Valeur bool\u00e9enne exclue");
       notBoolSelect.appendChild(
         createOption("true", "true", filterData.notInnerValue === "true"),
@@ -505,7 +505,7 @@ function renderNotBlock(
         notValInput.placeholder = "develop";
       }
       notValInput.className =
-        "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+        "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
       notValInput.setAttribute("aria-label", "Valeur exclue");
       notValInput.addEventListener("input", function () {
         filterData.notInnerValue = notValInput.value;
@@ -522,7 +522,7 @@ function renderNotBlock(
       ? "^release\\/v\\d+"
       : "release/broken*";
     notPatInput.className =
-      "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+      "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
     notPatInput.setAttribute("aria-label", filterData.notInnerType === "regex"
       ? "Regex exclue"
       : "Pattern exclu");
@@ -568,7 +568,7 @@ function renderValuesBlock(
         const subTypeSelect = document.createElement("select");
         subTypeSelect.id = subTypeSelectId;
         subTypeSelect.className =
-          "w-24 flex-shrink-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+          "w-24 shrink-0 rounded-md border border-gray-300 px-2 py-1.5 text-xs shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
         subTypeSelect.setAttribute("aria-label", "Type de la valeur " + (valIndex + 1));
         populateSelect(subTypeSelect, [
           { value: "text", label: "Texte" },
@@ -596,7 +596,7 @@ function renderValuesBlock(
         const boolSelect = document.createElement("select");
         boolSelect.id = valInputId;
         boolSelect.className =
-          "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+          "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
         boolSelect.setAttribute(
           "aria-label",
           "Valeur " + (valIndex + 1) + " du filtre " + (filterIndex + 1),
@@ -635,7 +635,7 @@ function renderValuesBlock(
             : "master";
         }
         valInput.className =
-          "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+          "flex-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
         valInput.setAttribute(
           "aria-label",
           "Valeur " + (valIndex + 1) + " du filtre " + (filterIndex + 1),
@@ -650,7 +650,7 @@ function renderValuesBlock(
       const btnRemoveVal = document.createElement("button");
       btnRemoveVal.type = "button";
       btnRemoveVal.className =
-        "flex-shrink-0 rounded px-2 py-1 text-sm text-red-500 hover:text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500 dark:text-red-400 dark:hover:bg-red-900/30";
+        "shrink-0 rounded-sm px-2 py-1 text-sm text-red-500 hover:text-red-700 hover:bg-red-50 focus:outline-hidden focus:ring-2 focus:ring-red-500 dark:text-red-400 dark:hover:bg-red-900/30";
       btnRemoveVal.textContent = "\u00d7";
       btnRemoveVal.setAttribute("aria-label", "Supprimer la valeur " + (valIndex + 1));
       btnRemoveVal.addEventListener("click", function () {
@@ -674,7 +674,7 @@ function renderValuesBlock(
   const btnAddVal = document.createElement("button");
   btnAddVal.type = "button";
   btnAddVal.className =
-    "mt-1 text-xs text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-none focus:underline";
+    "mt-1 text-xs text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-hidden focus:underline";
   btnAddVal.textContent = "+ Ajouter une valeur";
   btnAddVal.addEventListener("click", function () {
     filterData.values.push("");
@@ -726,7 +726,7 @@ function renderFilterBlock(
   const btnDelete = document.createElement("button");
   btnDelete.type = "button";
   btnDelete.className =
-    "text-sm text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 focus:outline-none focus:ring-2 focus:ring-red-500 rounded p-0.5";
+    "text-sm text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 focus:outline-hidden focus:ring-2 focus:ring-red-500 rounded-sm p-0.5";
   btnDelete.setAttribute("aria-label", "Supprimer le filtre " + (filterIndex + 1));
   btnDelete.textContent = "\uD83D\uDDD1";
   btnDelete.addEventListener("click", function () {
@@ -753,7 +753,7 @@ function renderFilterBlock(
   fieldInput.value = filterData.objectPath || "";
   fieldInput.placeholder = "deployment.git_ref";
   fieldInput.className =
-    "mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
+    "mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400";
   fieldInput.addEventListener("input", function () {
     filterData.objectPath = fieldInput.value;
     renderChips();
@@ -769,7 +769,7 @@ function renderFilterBlock(
   const typeSelect = document.createElement("select");
   typeSelect.id = typeId;
   typeSelect.className =
-    "mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
+    "mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100";
   populateSelect(typeSelect, [
     { value: "any", label: "Valeur exacte" },
     { value: "stringwildcard", label: "Pattern (wildcard)" },
@@ -878,7 +878,7 @@ export function renderBodyFiltersPanel(
       const header = document.createElement("button");
       header.type = "button";
       header.className =
-        "w-full flex items-center gap-2 px-3 py-2 rounded text-sm font-mono cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 text-left" +
+        "w-full flex items-center gap-2 px-3 py-2 rounded-sm text-sm font-mono cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 text-left" +
         (isExpanded
           ? " bg-fgp-50 dark:bg-fgp-900/30 border-l-2 border-fgp-500"
           : " text-gray-700 dark:text-gray-300");
@@ -891,7 +891,7 @@ export function renderBodyFiltersPanel(
       }
 
       const chevron = document.createElement("span");
-      chevron.className = "flex-shrink-0 text-xs transition-transform" +
+      chevron.className = "shrink-0 text-xs transition-transform" +
         (isExpanded ? " rotate-90" : "");
       chevron.textContent = "\u25b6";
       chevron.setAttribute("aria-hidden", "true");
@@ -987,7 +987,7 @@ export function renderBodyFiltersPanel(
           btnAddFilter.type = "button";
           btnAddFilter.id = "bf-add-" + safeId;
           btnAddFilter.className =
-            "mt-2 text-sm text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-none focus:underline";
+            "mt-2 text-sm text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-hidden focus:underline";
           btnAddFilter.textContent = "+ Ajouter un filtre body";
           btnAddFilter.addEventListener("click", function () {
             const newFilter: FilterData = {
@@ -1074,7 +1074,7 @@ export function renderChips(
       const btnEdit = document.createElement("button");
       btnEdit.type = "button";
       btnEdit.className =
-        "flex-shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-fgp-600 hover:bg-fgp-100 focus:outline-none focus:ring-2 focus:ring-fgp-500 dark:text-fgp-400 dark:hover:bg-fgp-800";
+        "shrink-0 rounded-sm px-1.5 py-0.5 text-xs font-medium text-fgp-600 hover:bg-fgp-100 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 dark:text-fgp-400 dark:hover:bg-fgp-800";
       btnEdit.textContent = "\u00e9diter";
       btnEdit.setAttribute("aria-label", "\u00c9diter les filtres de " + scopeKey);
       btnEdit.addEventListener("click", function () {
@@ -1105,7 +1105,7 @@ export function renderChips(
       const btnRemove = document.createElement("button");
       btnRemove.type = "button";
       btnRemove.className =
-        "flex-shrink-0 rounded px-1.5 py-0.5 text-xs font-medium text-red-600 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500 dark:text-red-400 dark:hover:bg-red-900/30";
+        "shrink-0 rounded-sm px-1.5 py-0.5 text-xs font-medium text-red-600 hover:bg-red-50 focus:outline-hidden focus:ring-2 focus:ring-red-500 dark:text-red-400 dark:hover:bg-red-900/30";
       btnRemove.textContent = "\u00d7";
       btnRemove.setAttribute(
         "aria-label",

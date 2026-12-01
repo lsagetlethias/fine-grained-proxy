@@ -23,7 +23,7 @@ export function AuthModeSection() {
       <select
         id="auth"
         name="auth"
-        class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100"
+        class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100"
       >
         {AUTH_MODES.map((m) => (
           <option key={m.value} value={m.value}>
@@ -54,7 +54,7 @@ export function CustomHeadersSection() {
               type="button"
               id="btn-toggle-header-values"
               aria-pressed="false"
-              class="inline-flex items-center gap-1.5 text-xs font-medium text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-none focus:underline"
+              class="inline-flex items-center gap-1.5 text-xs font-medium text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-hidden focus:underline"
             >
               <EyeIcon size="h-3.5 w-3.5" />
               <span data-toggle-label>Afficher les valeurs</span>
@@ -196,7 +196,7 @@ export function ScalingoAddonSection() {
               <button
                 type="button"
                 id="btn-addon-load"
-                class={`${CONTROL_H} self-end shrink-0 inline-flex items-center justify-center rounded-md border border-transparent bg-fgp-600 px-3 py-2 text-sm font-medium text-white hover:bg-fgp-700 focus:outline-none focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed dark:focus:ring-offset-gray-900`}
+                class={`${CONTROL_H} self-end shrink-0 inline-flex items-center justify-center rounded-md border border-transparent bg-fgp-600 px-3 py-2 text-sm font-medium text-white hover:bg-fgp-700 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed dark:focus:ring-offset-gray-900`}
               >
                 Charger
               </button>
@@ -218,7 +218,7 @@ export function ScalingoAddonSection() {
             <select
               id="addon-select"
               disabled
-              class={`${CONTROL_H} w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:disabled:bg-gray-800/50 dark:disabled:text-gray-500`}
+              class={`${CONTROL_H} w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:disabled:bg-gray-800/50 dark:disabled:text-gray-500`}
             >
               <option value="">Choisissez une base de donn&eacute;es</option>
             </select>
@@ -237,7 +237,7 @@ export function ScalingoAddonSection() {
           id="addon-doc-link"
           data-goto-doc="doc-auth-modes"
           data-return-label="Base de donn&#233;es"
-          class="mt-1 text-xs font-medium text-fgp-600 hover:text-fgp-800 focus:outline-none focus:underline dark:text-fgp-400 dark:hover:text-fgp-200"
+          class="mt-1 text-xs font-medium text-fgp-600 hover:text-fgp-800 focus:outline-hidden focus:underline dark:text-fgp-400 dark:hover:text-fgp-200"
         >
           En savoir plus sur les modes d'auth
         </button>
@@ -259,13 +259,13 @@ export function TokenSection() {
           name="token"
           placeholder="tk-us-..."
           required
-          class="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400"
+          class="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400"
           aria-describedby="token-hint"
         />
         <button
           type="button"
           id="btn-load-apps"
-          class={`${CONTROL_H} hidden self-end shrink-0 inline-flex items-center justify-center rounded-md border border-transparent bg-fgp-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-fgp-700 focus:outline-none focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed dark:focus:ring-offset-gray-900`}
+          class={`${CONTROL_H} hidden self-end shrink-0 flex items-center justify-center rounded-md border border-transparent bg-fgp-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-fgp-700 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed dark:focus:ring-offset-gray-900`}
         >
           Charger les apps
         </button>

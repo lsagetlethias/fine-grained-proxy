@@ -53,7 +53,7 @@ test("changelog renderer: **bold** produces <strong>", async () => {
 
 test("changelog renderer: `code` produces monospace <code>", async () => {
   const html = await render("## Date\n\n- use `X-FGP-Key` header\n");
-  assertStringIncludes(html, `class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded"`);
+  assertStringIncludes(html, `class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm"`);
   assertStringIncludes(html, "X-FGP-Key");
   assertStringIncludes(html, "</code>");
 });

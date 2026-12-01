@@ -59,7 +59,7 @@ function ensureSearchInput(els: Elements): HTMLInputElement {
   searchInput.placeholder = "Filtrer les apps...";
   searchInput.setAttribute("aria-label", "Filtrer les applications");
   searchInput.className =
-    "w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400 mb-2";
+    "w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400 mb-2";
   els.appsList.parentNode!.insertBefore(searchInput, els.appsList);
   return searchInput;
 }
@@ -105,11 +105,11 @@ function renderApps(
 
     const appLabel = document.createElement("label");
     appLabel.className =
-      "flex items-center gap-2 px-2 py-1 rounded hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer text-sm font-medium";
+      "flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer text-sm font-medium";
     const appCb = document.createElement("input");
     appCb.type = "checkbox";
     appCb.value = name;
-    appCb.className = "rounded border-gray-300 text-fgp-600 focus:ring-fgp-500";
+    appCb.className = "rounded-sm border-gray-300 text-fgp-600 focus:ring-fgp-500";
     appCb.dataset.appCheckbox = "true";
     const appSpan = document.createElement("span");
     appSpan.textContent = name;
@@ -178,7 +178,7 @@ function buildPermissionCheckboxes(
   branchInput.type = "text";
   branchInput.placeholder = "master, main";
   branchInput.className =
-    "hidden rounded-md border border-gray-300 px-2 py-1 text-xs shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 w-40";
+    "hidden rounded-md border border-gray-300 px-2 py-1 text-xs shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 w-40";
   branchInput.dataset.branches = appName;
   branchInput.addEventListener("input", function () {
     perms.deployBranches = branchInput.value;
@@ -247,7 +247,7 @@ function createPermCheckbox(
   const cb = document.createElement("input");
   cb.type = "checkbox";
   cb.id = id;
-  cb.className = "rounded border-gray-300 text-fgp-500 focus:ring-fgp-400 h-3.5 w-3.5";
+  cb.className = "rounded-sm border-gray-300 text-fgp-500 focus:ring-fgp-400 h-3.5 w-3.5";
   cb.addEventListener("change", function () {
     onChange(cb.checked);
   });
