@@ -3,7 +3,7 @@
 ## 1er décembre 2026
 
 - **Opérateurs** : nouvelle variable optionnelle `FGP_PUBLIC_URL`, l'URL publique de votre instance. Elle alimente les balises `canonical` et `og:url` des pages, qui pointaient jusqu'ici en dur sur l'ancienne instance Deno Deploy. Sans elle, ces deux balises ne sont plus émises
-- **Opérateurs** : une image Docker multi-architecture (amd64 et arm64) est publiée sur `ghcr.io/lsagetlethias/fine-grained-proxy` à chaque push sur `main` et à chaque tag de version
+- **Opérateurs** : une image Docker multi-architecture (amd64 et arm64) est publiée sur `ghcr.io/lsagetlethias/fine-grained-proxy` à chaque version : un tag par version, immuable, et `latest` sur la dernière version stable
 
 ## 26 novembre 2026
 
