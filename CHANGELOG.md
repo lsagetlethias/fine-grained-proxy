@@ -1,8 +1,29 @@
 # Changelog
 
-## [1.0.0](https://github.com/lsagetlethias/fine-grained-proxy/compare/v0.1.0...v1.0.0) (2026-12-01)
+## [1.0.0](https://github.com/lsagetlethias/fine-grained-proxy/releases/tag/v1.0.0) (2026-12-01)
 
+Première version publiée. FGP place des tokens fine-grained devant n'importe quelle API HTTP, sans aucune base de données. La configuration complète voyage chiffrée dans un blob, déchiffrable uniquement avec une clé client et le salt du serveur. Les blobs v2 à v5 générés avant cette version restent valides.
 
-### Miscellaneous Chores
+### Fonctionnalités
 
-* release 1.0.0 ([0ea6f0a](https://github.com/lsagetlethias/fine-grained-proxy/commit/0ea6f0afea3582b43febda53069332d9700872a5))
+* Proxy stateless et zero storage : token, cible, auth, scopes et TTL sont chiffrés (gzip, AES-256-GCM, PBKDF2) dans un blob passé dans l'URL ou dans l'en-tête `X-FGP-Blob`
+* Scopes par méthode et chemin, filtres sur le corps JSON (exact, wildcard, glob, regex, not, and) et sur les paramètres de query (`queryFilters`)
+* Six modes d'auth : bearer, basic, header custom, headers multiples, Scalingo API et Scalingo Database API
+* Clé client générée par le serveur ou fournie, pour ne gérer qu'un secret en CI
+* Proxy transparent : les réponses de l'API cible sont relayées sans transformation, et `X-FGP-Source` distingue une erreur FGP d'une erreur de l'API cible
+* Page `/logs` : flux live par blob, opt-in, en mémoire seulement, corps détaillés chiffrés avec la clé client
+* Interface de configuration avec testeur de scopes, partage de config sans token et import d'une URL existante
+* OpenAPI sur `/api/openapi.json`, Swagger UI sur `/api/docs`, et `/llms.txt` pour les agents LLM
+
+### Sécurité
+
+* Destinations non publiques refusées (boucle locale, réseaux privés, métadonnées cloud), redirections jamais suivies
+* Coûts bornés : taille du blob, décompression, corps mis en tampon, dialecte regex restreint contre le ReDoS
+* En-têtes de sécurité sur les réponses FGP uniquement, jamais sur celles de l'API cible
+
+### Opérateurs
+
+* Runtime Node 26 et pnpm, bundle unique `dist/main.js` lancé sous le modèle de permissions de Node. Deno Deploy est abandonné
+* Image Docker multi-architecture (amd64, arm64) sur `ghcr.io/lsagetlethias/fine-grained-proxy` : un tag immuable par version, `latest` sur la dernière version stable
+* Déploiement Scalingo par buildpack Node
+* Variable optionnelle `FGP_PUBLIC_URL` pour les balises `canonical` et `og:url`
