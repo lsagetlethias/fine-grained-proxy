@@ -19,7 +19,7 @@ export function ScopesSection() {
         name="scopes"
         rows={4}
         placeholder={`GET:/v1/apps/*\nPOST:/v1/apps/my-app/scale\n*:*`}
-        class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-mono shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400"
+        class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400"
         aria-describedby="scopes-hint"
       ></textarea>
       <p id="scopes-hint" class={HINT_CLASS}>
@@ -30,7 +30,7 @@ export function ScopesSection() {
       <button
         type="button"
         id="btn-add-body-filters"
-        class="hidden mt-1 text-sm text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-none focus:underline"
+        class="hidden mt-1 text-sm text-fgp-600 hover:text-fgp-800 dark:text-fgp-400 dark:hover:text-fgp-200 focus:outline-hidden focus:underline"
         aria-expanded="false"
         aria-controls="body-filters-panel"
       >
@@ -49,7 +49,7 @@ export function ScopesSection() {
           <button
             type="button"
             id="btn-close-body-filters"
-            class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-none focus:ring-2 focus:ring-fgp-500 rounded p-1"
+            class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 rounded-sm p-1"
             aria-label="Fermer le panel de filtres avanc&#233;s"
           >
             &#10005;
@@ -68,10 +68,10 @@ export function TestScopeSection() {
         Tester un scope
         <span
           id="test-scope-badge"
-          class="hidden group-open/test:!hidden ml-2 inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+          class="hidden group-open/test:!hidden ml-2 not-[.hidden]:inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300"
         ></span>
       </summary>
-      <div class="px-4 pb-4 pt-2 space-y-3">
+      <div class="px-4 pb-4 pt-2 [&>*+*]:mt-3">
         <div class="grid grid-cols-4 gap-3">
           <div>
             <label class={SUB_LABEL_CLASS} for="test-method">
@@ -79,7 +79,7 @@ export function TestScopeSection() {
             </label>
             <select
               id="test-method"
-              class={`${CONTROL_H_SM} w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200`}
+              class={`${CONTROL_H_SM} w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200`}
             >
               <option value="GET">GET</option>
               <option value="POST">POST</option>
@@ -96,7 +96,7 @@ export function TestScopeSection() {
               type="text"
               id="test-path"
               placeholder="/v1/apps/my-app"
-              class="w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-mono focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200"
+              class="w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-mono focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200"
             />
           </div>
         </div>
@@ -124,7 +124,7 @@ export function TestScopeSection() {
             id="test-body"
             rows={3}
             placeholder='{"deployment": {"git_ref": "main"}}'
-            class="w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-mono focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200"
+            class="w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-mono focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200"
           ></textarea>
         </div>
 
@@ -134,7 +134,7 @@ export function TestScopeSection() {
           <button
             type="button"
             id="btn-test-scope"
-            class={`${CONTROL_H_SM} self-end inline-flex items-center justify-center rounded-md border border-transparent bg-fgp-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-fgp-700 focus:outline-none focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed dark:focus:ring-offset-gray-900`}
+            class={`${CONTROL_H_SM} self-end inline-flex items-center justify-center rounded-md border border-transparent bg-fgp-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-fgp-700 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed dark:focus:ring-offset-gray-900`}
           >
             Tester
           </button>

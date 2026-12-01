@@ -15,7 +15,6 @@
       "!src/ui/client/**",
       "!src/ui/logs-client.ts",
       "!src/ui/changelog-data.ts",
-      "!tailwind.config.js",
       "!pnpm-lock.yaml"
     ]
   },
@@ -35,7 +34,8 @@
   },
   "css": {
     "formatter": { "enabled": true },
-    "linter": { "enabled": false }
+    "linter": { "enabled": false },
+    "parser": { "tailwindDirectives": true }
   },
   "linter": {
     "enabled": true,

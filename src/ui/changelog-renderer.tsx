@@ -141,7 +141,7 @@ function renderInline(nodes: InlineNode[]): Child[] {
     }
     if (node.type === "code") {
       return (
-        <code key={idx} class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">
+        <code key={idx} class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm">
           {node.value}
         </code>
       );

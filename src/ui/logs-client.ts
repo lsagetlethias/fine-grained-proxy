@@ -481,7 +481,7 @@
     timeEl.textContent = formatTime(entry.ts);
     const methodEl = document.createElement("span");
     methodEl.className =
-      "inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 font-mono font-medium text-gray-700 dark:bg-gray-700 dark:text-gray-200";
+      "inline-flex items-center rounded-sm bg-gray-100 px-1.5 py-0.5 font-mono font-medium text-gray-700 dark:bg-gray-700 dark:text-gray-200";
     methodEl.textContent = entry.method;
     const pathEl = document.createElement("span");
     pathEl.className = "font-mono text-gray-900 dark:text-gray-100 truncate";
@@ -492,7 +492,7 @@
     const row2 = document.createElement("div");
     row2.className = "mt-1 flex items-center gap-3 text-xs pl-20";
     const statusEl = document.createElement("span");
-    statusEl.className = "inline-flex items-center rounded px-1.5 py-0.5 font-mono font-medium " +
+    statusEl.className = "inline-flex items-center rounded-sm px-1.5 py-0.5 font-mono font-medium " +
       statusColor(entry.status);
     statusEl.textContent = String(entry.status);
     const durEl = document.createElement("span");

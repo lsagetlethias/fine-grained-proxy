@@ -26,7 +26,7 @@ function insertReturn(target: HTMLElement, origin: HTMLElement, label: string): 
   button.type = "button";
   button.id = RETURN_ID;
   button.className =
-    "mb-2 inline-flex items-center gap-1 text-xs font-medium text-fgp-600 hover:text-fgp-800 focus:outline-none focus:underline dark:text-fgp-400 dark:hover:text-fgp-200";
+    "mb-2 inline-flex items-center gap-1 text-xs font-medium text-fgp-600 hover:text-fgp-800 focus:outline-hidden focus:underline dark:text-fgp-400 dark:hover:text-fgp-200";
   button.textContent = `← Revenir à ${label}`;
   button.addEventListener("click", () => {
     removeReturn();

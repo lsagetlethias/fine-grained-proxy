@@ -1,12 +1,52 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source(".");
+
+@theme {
+  --color-fgp-50: #f0f4ff;
+  --color-fgp-100: #dbe4ff;
+  --color-fgp-200: #bac8ff;
+  --color-fgp-500: #4c6ef5;
+  --color-fgp-600: #3b5bdb;
+  --color-fgp-700: #364fc7;
+  --color-fgp-800: #2b3d9e;
+  --color-fgp-900: #1e2a6e;
+}
 
 @layer base {
   /* Le gabarit d'alerte pose display:flex sur des blocs pilotes par l'attribut `hidden`.
      Sans cette regle ils resteraient visibles : une declaration d'auteur bat toujours celle
-     de l'agent utilisateur, et le preflight ne redeclare pas [hidden]. */
+     de l'agent utilisateur. */
   [hidden] {
     display: none !important;
+  }
+
+  /* Defauts de Tailwind 3 que la v4 a abandonnes. Les classes `border`, `divide-*` et les
+     placeholders sans couleur explicite en dependent dans tout le DOM rendu. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-gray-400);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  /* La preflight v4 force `opacity: 1` sur les controles et efface l'attenuation que le
+     navigateur applique a un controle desactive. */
+  button,
+  input,
+  select,
+  optgroup,
+  textarea,
+  ::file-selector-button {
+    opacity: revert;
   }
 }

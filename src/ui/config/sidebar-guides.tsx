@@ -233,7 +233,7 @@ export function BodyFiltersGuide() {
             <p class="font-medium text-gray-700 dark:text-gray-300">Regex dans body filter</p>
             <p>
               Filtre : <code class="font-mono">deployment.git_ref</code> = regex{" "}
-              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">
+              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm">
                 {`^v\\d+\\.\\d+\\.\\d+$`}
               </code>
             </p>
@@ -404,7 +404,7 @@ export function RegexGuide() {
           <p class="font-medium text-gray-700 dark:text-gray-300">Patterns courants</p>
           <div class="space-y-1">
             <div class="flex items-baseline gap-2">
-              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded shrink-0">
+              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm shrink-0">
                 {`^release/.*`}
               </code>
               <span>
@@ -413,7 +413,7 @@ export function RegexGuide() {
               </span>
             </div>
             <div class="flex items-baseline gap-2">
-              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded shrink-0">
+              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm shrink-0">
                 {`v\\d+`}
               </code>
               <span>
@@ -422,7 +422,7 @@ export function RegexGuide() {
               </span>
             </div>
             <div class="flex items-baseline gap-2">
-              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded shrink-0">
+              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm shrink-0">
                 {`^(main|master)$`}
               </code>
               <span>
@@ -431,7 +431,7 @@ export function RegexGuide() {
               </span>
             </div>
             <div class="flex items-baseline gap-2">
-              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded shrink-0">
+              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm shrink-0">
                 {`^v\\d+\\.\\d+\\.\\d+$`}
               </code>
               <span>
@@ -439,7 +439,7 @@ export function RegexGuide() {
               </span>
             </div>
             <div class="flex items-baseline gap-2">
-              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded shrink-0">
+              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm shrink-0">
                 {`.*-prod$`}
               </code>
               <span>
@@ -460,9 +460,9 @@ export function RegexGuide() {
             </p>
             <p>
               Le pattern{" "}
-              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">release</code>{" "}
+              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm">release</code>{" "}
               matche aussi <code class="font-mono">my-release-branch</code>. Pour un match exact :{" "}
-              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">{`^release$`}</code>
+              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm">{`^release$`}</code>
               .
             </p>
           </div>
@@ -470,8 +470,10 @@ export function RegexGuide() {
             <p class="font-medium text-gray-700 dark:text-gray-300">Pipe dans les regex</p>
             <p>
               Dans un regex,{" "}
-              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded">main|master</code> =
-              "main OU master". Dans le champ scopes, le pipe s&eacute;pare les m&eacute;thodes
+              <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 rounded-sm">
+                main|master
+              </code>{" "}
+              = "main OU master". Dans le champ scopes, le pipe s&eacute;pare les m&eacute;thodes
               HTTP, deux contextes diff&eacute;rents.
             </p>
           </div>

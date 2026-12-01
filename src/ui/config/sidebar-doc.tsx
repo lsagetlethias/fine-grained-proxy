@@ -37,7 +37,7 @@ export function DocPanel() {
   <url>/v1/apps`}</pre>
         <p class="mt-2">
           Le header{" "}
-          <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">
+          <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
             X-FGP-Key
           </code>{" "}
           est requis &agrave; chaque requ&ecirc;te. L'URL seule est inexploitable sans cette
@@ -51,7 +51,7 @@ export function DocPanel() {
           <pre class="rounded-md bg-gray-100 dark:bg-gray-800/50 p-3 font-mono text-xs text-gray-800 dark:text-gray-200 overflow-x-auto whitespace-pre">{`curl -H "X-FGP-Key: <clé>" \\\n  -H "X-FGP-Blob: <blob>" \\\n  <origin>/v1/apps`}</pre>
           <p class="mt-2 text-xs">
             Passez le blob via le header{" "}
-            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">
+            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
               X-FGP-Blob
             </code>{" "}
             plut&ocirc;t que dans l'URL. M&eacute;thode pr&eacute;f&eacute;r&eacute;e pour
@@ -61,16 +61,18 @@ export function DocPanel() {
           <p class="mt-2 text-xs">
             Dans ce mode, <strong>tous</strong> les chemins sont transmis &agrave; l'API cible, y
             compris{" "}
-            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">
+            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
               /llms.txt
             </code>{" "}
             et{" "}
-            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">/api/*</code>.
-            Seules les pages{" "}
-            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">/logs</code>{" "}
+            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
+              /api/*
+            </code>
+            . Seules les pages{" "}
+            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">/logs</code>{" "}
             restent servies par FGP. Pour consulter une page de FGP, envoyez la requ&ecirc;te sans
             le header{" "}
-            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">
+            <code class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
               X-FGP-Blob
             </code>
             .
@@ -94,7 +96,7 @@ export function DocPanel() {
         <p class="font-medium text-gray-800 dark:text-gray-200">D'o&ugrave; vient l'erreur</p>
         <p class="mt-1">
           Toute r&eacute;ponse renvoy&eacute;e par le proxy porte l'en-t&ecirc;te{" "}
-          <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">
+          <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
             X-FGP-Source
           </code>
           . Il dit qui a r&eacute;pondu, avant m&ecirc;me de regarder le status.
@@ -344,7 +346,7 @@ export function DocPanel() {
             <p>
               L'URL dans la barre d'adresse se met &agrave; jour automatiquement avec un
               param&egrave;tre{" "}
-              <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">
+              <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
                 ?c=
               </code>{" "}
               qui encode la configuration (sans le token). Copiez-la pour partager un template de
@@ -379,7 +381,7 @@ export function DocPanel() {
             tabindex={-1}
             role="group"
             aria-labelledby="doc-auth-modes-title"
-            class="focus:outline-none focus-visible:ring-2 focus-visible:ring-fgp-500 rounded-md"
+            class="focus:outline-hidden focus-visible:ring-2 focus-visible:ring-fgp-500 rounded-md"
           >
             <dt id="doc-auth-modes-title" class="font-medium text-gray-800 dark:text-gray-200">
               Mode d'auth
@@ -414,11 +416,11 @@ export function DocPanel() {
             <dt class="font-medium text-gray-800 dark:text-gray-200">Scopes</dt>
             <dd>
               Patterns au format{" "}
-              <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">
+              <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
                 METHOD:PATH
               </code>
               . Le wildcard{" "}
-              <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">
+              <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
                 *
               </code>{" "}
               matche tout.
@@ -449,7 +451,7 @@ POST:/v1/apps/my-app/scale`}</pre>
             tabindex={-1}
             role="group"
             aria-labelledby="doc-client-key-title"
-            class="focus:outline-none focus-visible:ring-2 focus-visible:ring-fgp-500 rounded-md"
+            class="focus:outline-hidden focus-visible:ring-2 focus-visible:ring-fgp-500 rounded-md"
           >
             <dt id="doc-client-key-title" class="font-medium text-gray-800 dark:text-gray-200">
               Cl&eacute; client
@@ -473,7 +475,7 @@ POST:/v1/apps/my-app/scale`}</pre>
             <dd class="mt-1">
               Contrainte : 24 caract&egrave;res minimum, 256 maximum, ASCII imprimable sans espace.
               Le plancher de 24 vient du fait que le salt serveur est public, expos&eacute; par{" "}
-              <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">
+              <code class="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded-sm">
                 /api/salt
               </code>{" "}
               : la cl&eacute; client est donc la seule inconnue qui prot&egrave;ge un blob

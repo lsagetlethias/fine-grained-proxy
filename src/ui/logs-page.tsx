@@ -29,11 +29,11 @@ export function LogsPage() {
         </p>
       </header>
 
-      <main class="max-w-4xl mx-auto space-y-6">
+      <main class="max-w-4xl mx-auto flex flex-col gap-6">
         <section id="logs-auth-state" aria-label="Authentification au flux">
           <form
             id="logs-auth-form"
-            class="rounded-lg border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800/50 space-y-4"
+            class="rounded-lg border border-gray-200 bg-white p-6 shadow-xs dark:border-gray-700 dark:bg-gray-800/50 space-y-4"
           >
             <p class="text-sm text-gray-600 dark:text-gray-400">
               Consultez en direct les requêtes passées par votre blob FGP. Saisissez votre blob et
@@ -55,7 +55,7 @@ export function LogsPage() {
                 autocomplete="off"
                 spellcheck={false}
                 placeholder="Collez le blob base64url ici"
-                class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-mono shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400"
+                class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-mono shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400"
               />
             </div>
 
@@ -75,13 +75,13 @@ export function LogsPage() {
                   autocomplete="off"
                   spellcheck={false}
                   placeholder="La clé retournée à la génération"
-                  class="w-full rounded-md border border-gray-300 px-3 py-2 pr-10 text-sm font-mono shadow-sm focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-none dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400"
+                  class="w-full rounded-md border border-gray-300 px-3 py-2 pr-10 text-sm font-mono shadow-xs focus:border-fgp-500 focus:ring-1 focus:ring-fgp-500 outline-hidden dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100 dark:placeholder-gray-400"
                 />
                 <button
                   type="button"
                   id="logs-key-toggle"
                   aria-label="Afficher ou masquer la clé"
-                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-none focus:text-fgp-600"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-hidden focus:text-fgp-600"
                 >
                   <svg
                     id="logs-key-toggle-icon"
@@ -106,7 +106,7 @@ export function LogsPage() {
               <button
                 type="submit"
                 id="logs-connect"
-                class="rounded-md bg-fgp-600 px-4 py-2 text-sm font-semibold text-white hover:bg-fgp-700 focus:outline-none focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed dark:focus:ring-offset-gray-900"
+                class="rounded-md bg-fgp-600 px-4 py-2 text-sm font-semibold text-white hover:bg-fgp-700 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed dark:focus:ring-offset-gray-900"
               >
                 Connecter
               </button>
@@ -162,7 +162,7 @@ export function LogsPage() {
               <button
                 type="button"
                 id="logs-disconnect"
-                class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:bg-gray-900 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950 dark:focus:ring-offset-gray-900"
+                class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-hidden focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:bg-gray-900 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950 dark:focus:ring-offset-gray-900"
               >
                 Se déconnecter
               </button>
@@ -191,7 +191,7 @@ export function LogsPage() {
             <button
               type="button"
               id="logs-resume-scroll"
-              class="absolute bottom-3 right-3 rounded-md bg-fgp-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-md hover:bg-fgp-700 focus:outline-none focus:ring-2 focus:ring-fgp-500"
+              class="absolute bottom-3 right-3 rounded-md bg-fgp-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-md hover:bg-fgp-700 focus:outline-hidden focus:ring-2 focus:ring-fgp-500"
               hidden
             >
               Reprendre le défilement auto
@@ -247,7 +247,7 @@ export function LogsPage() {
               <button
                 type="button"
                 id="logs-retry"
-                class="rounded-md bg-fgp-600 px-4 py-2 text-sm font-semibold text-white hover:bg-fgp-700 focus:outline-none focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2"
+                class="rounded-md bg-fgp-600 px-4 py-2 text-sm font-semibold text-white hover:bg-fgp-700 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2"
                 hidden
               >
                 Réessayer
@@ -255,7 +255,7 @@ export function LogsPage() {
               <button
                 type="button"
                 id="logs-back-to-form"
-                class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
+                class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
               >
                 Retour au formulaire
               </button>
