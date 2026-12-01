@@ -3,9 +3,7 @@ import { test } from "node:test";
 import { assertEquals, assertNotEquals } from "../_assert.ts";
 import { capturedIntervals, restoreSetInterval } from "./_capture-intervals.ts";
 
-// Le suffixe fait une cle de module distincte : src/main.ts est deja evalue par les autres
-// fichiers de test du meme processus, et sans lui son setInterval ne se rejouerait pas.
-import "../../src/main.ts?purge-timer";
+import "../../src/main.ts";
 import { deriveKey } from "../../src/crypto/blob.ts";
 import {
   _keyCacheSizeForTests,
