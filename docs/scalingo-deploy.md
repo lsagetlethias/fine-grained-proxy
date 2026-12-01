@@ -45,7 +45,7 @@ Pas de flag de port : le serveur lit `PORT` directement, et Scalingo l'injecte.
 
 ### 5. Configurer les variables d'environnement
 
-Les onze variables lues par le serveur, leur caractere requis et ce qui s'applique quand elles sont absentes. Le registre de reference est `ENV_NAMES` dans `src/env.ts`.
+Les douze variables lues par le serveur, leur caractere requis et ce qui s'applique quand elles sont absentes. Le registre de reference est `ENV_NAMES` dans `src/env.ts`.
 
 | Variable | Requis | Absente, le serveur applique |
 |----------|--------|------------------------------|
@@ -55,6 +55,7 @@ Les onze variables lues par le serveur, leur caractere requis et ce qui s'appliq
 | `SCALINGO_AUTH_URL` | non | `https://auth.scalingo.com` |
 | `FGP_EGRESS_ALLOW_PRIVATE` | non | classification des destinations **active**. C'est le defaut sur, voir l'avertissement ci-dessous |
 | `FGP_TRUSTED_PROXY_HOPS` | non | `0` : `X-Forwarded-For` et `X-Real-IP` sont ignores, l'IP des logs est celle du pair |
+| `FGP_PUBLIC_URL` | non | aucune balise `canonical` ni `og:url` sur les pages HTML. Une valeur qui n'est pas une URL http(s) vaut absence |
 | `FGP_LOGS_ENABLED` | non | feature `/logs` **desactivee** : `/logs` et `/logs/stream` repondent 404, aucune capture n'a lieu. `/logs/health` repond toujours |
 | `FGP_LOGS_BUFFER_NETWORK` | non | `50` entries network par blob |
 | `FGP_LOGS_BUFFER_DETAILED` | non | `10` entries detailed par blob |

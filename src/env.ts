@@ -14,6 +14,7 @@ export const ENV_NAMES = [
   "FGP_LOGS_DETAILED_MAX_KB",
   "FGP_EGRESS_ALLOW_PRIVATE",
   "FGP_TRUSTED_PROXY_HOPS",
+  "FGP_PUBLIC_URL",
 ] as const;
 
 export type EnvName = (typeof ENV_NAMES)[number];
