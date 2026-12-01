@@ -2,7 +2,7 @@ name: Docker
 
 on:
   push:
-    branches: [main, chore/deno-to-node-migration]
+    branches: [main]
     tags: ["v*"]
   pull_request:
     branches: [main]
