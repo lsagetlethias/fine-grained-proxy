@@ -73,16 +73,20 @@ const DecodeError400Schema = errorSchema(["invalid_body"], "DecodeError400");
 const DecodeError401Schema = errorSchema(["invalid_credentials"], "DecodeError401");
 const DecodeError500Schema = errorSchema(["server_error", "internal_error"], "DecodeError500");
 
-const ShareEncodeError400Schema = errorSchema(["invalid_body"], "ShareEncodeError400");
+const ShareEncodeError400Schema = errorSchema(
+  ["invalid_body", "unknown_field"],
+  "ShareEncodeError400",
+);
 
 const ShareDecodeError400Schema = errorSchema(
-  ["invalid_body", "invalid_encoded"],
+  ["invalid_body", "unknown_field", "invalid_encoded"],
   "ShareDecodeError400",
 );
 
 const GenerateError400Schema = errorSchema(
   [
     "invalid_body",
+    "unknown_field",
     "blob_too_large",
     "scope_limit_exceeded",
     "auth_limit_exceeded",
@@ -115,7 +119,7 @@ const ListAddonsError502Schema = errorSchema(
   "ListAddonsError502",
 );
 
-const TestProxyError400Schema = errorSchema(["invalid_body"], "TestProxyError400");
+const TestProxyError400Schema = errorSchema(["invalid_body", "unknown_field"], "TestProxyError400");
 
 // Le 413 n'est produit par aucun handler mais par le bodyLimit monte sur /api/* dans
 // src/main.ts : createRoute ne voit que le handler, la reponse doit donc etre declaree a la
@@ -152,7 +156,11 @@ const internalErrorResponse = {
   content: { "application/json": { schema: InternalErrorSchema } },
 };
 
-const ObjectValueSchema = z.union([
+// Discriminee sur « type » et pas seulement unie : un type inconnu doit designer le type, et
+// une anomalie interne doit remonter du seul membre vise. Une union libre fait essayer les six
+// et melange leurs reproches, ce qui rend le refus illisible la ou l'auteur a juste mal ecrit
+// un nom de champ.
+const ObjectValueSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("any"), value: z.unknown() }),
   z.object({ type: z.literal("wildcard") }),
   z.object({ type: z.literal("stringwildcard"), value: z.string() }),
@@ -191,10 +199,12 @@ const ScopeEntrySchema = z
 
 const ScopeSchema = z.union([z.string(), ScopeEntrySchema]);
 
-const AuthHeaderEntrySchema = z.object({
-  name: z.string().min(1).openapi({ example: "X-API-Key" }),
-  value: z.string().min(1).openapi({ example: "sk-live-xxxxxxxxxxxx" }),
-});
+const AuthHeaderEntrySchema = z
+  .object({
+    name: z.string().min(1).openapi({ example: "X-API-Key" }),
+    value: z.string().min(1).openapi({ example: "sk-live-xxxxxxxxxxxx" }),
+  })
+  .strict();
 
 const ScalingoAddonFields = {
   app: z.string().min(1).openapi({ example: "my-app" }),
@@ -203,12 +213,14 @@ const ScalingoAddonFields = {
 };
 
 const AuthSpecSchema = z
-  .union([
-    z.object({
-      type: z.literal("headers"),
-      headers: z.array(AuthHeaderEntrySchema).min(1),
-    }),
-    z.object({ type: z.literal("scalingo-addon"), ...ScalingoAddonFields }),
+  .discriminatedUnion("type", [
+    z
+      .object({
+        type: z.literal("headers"),
+        headers: z.array(AuthHeaderEntrySchema).min(1),
+      })
+      .strict(),
+    z.object({ type: z.literal("scalingo-addon"), ...ScalingoAddonFields }).strict(),
   ])
   .openapi("AuthSpec");
 
@@ -227,17 +239,21 @@ const RedactedAuthSpecSchema = z
 // Une URL de partage ne transporte ni secret ni topologie de compte : le mode et la region
 // suffisent au destinataire, il ressaisit ou recharge l'application et la base.
 const ShareAuthSpecSchema = z
-  .union([
-    z.object({
-      type: z.literal("headers"),
-      headers: z.array(z.object({ name: z.string().min(1), value: z.string() })),
-    }),
-    z.object({
-      type: z.literal("scalingo-addon"),
-      app: z.string(),
-      addonId: z.string(),
-      apiUrl: z.string().optional(),
-    }),
+  .discriminatedUnion("type", [
+    z
+      .object({
+        type: z.literal("headers"),
+        headers: z.array(z.object({ name: z.string().min(1), value: z.string() }).strict()),
+      })
+      .strict(),
+    z
+      .object({
+        type: z.literal("scalingo-addon"),
+        app: z.string(),
+        addonId: z.string(),
+        apiUrl: z.string().optional(),
+      })
+      .strict(),
   ])
   .openapi("ShareAuthSpec");
 
@@ -252,6 +268,7 @@ const LogsConfigSchema = z
         "Let /logs/stream be read from any origin even when the blob carries ipFilters. Named after what it opens: absent means the stream follows ipFilters. Dropped when ipFilters is empty.",
     }),
   })
+  .strict()
   .openapi("LogsConfig");
 
 const GenerateBodySchema = z
@@ -400,6 +417,7 @@ const TestProxyBodySchema = z
     scopes: z.array(ScopeSchema).min(1),
     body: z.unknown().optional(),
   })
+  .strict()
   .openapi("TestProxyBody");
 
 const UpstreamResponseSchema = z
@@ -446,6 +464,9 @@ const DecodeResponseSchema = z
   })
   .openapi("DecodeResponse");
 
+// Tout champ de PublicConfig doit figurer ici : le handler encode le corps VALIDE, donc un
+// champ absent du schema est retire du partage au lieu d'y voyager. C'est ainsi que le nom de
+// configuration se perdait, saisi a l'aller et vide au retour.
 const ShareEncodeBodySchema = z
   .object({
     name: z.string().optional().openapi({ example: "Production Scalingo" }),
@@ -463,6 +484,7 @@ const ShareEncodeBodySchema = z
         path: z.string(),
         body: z.string().optional(),
       })
+      .strict()
       .optional(),
   })
   // Le handler encode la sortie du schema : une cle strippee ici ne part pas dans le lien, et
@@ -485,6 +507,7 @@ const ShareDecodeBodySchema = z
     // fait des serveurs en frontal, au-dela le lien de partage est deja casse en tant que lien.
     encoded: z.string().min(1).max(8192),
   })
+  .strict()
   .openapi("ShareDecodeBody");
 
 const ShareDecodeResponseSchema = z
@@ -804,11 +827,61 @@ function normalizeAuthForBlob(
   return { auth, token };
 }
 
+function formatFieldPath(path: readonly PropertyKey[], key: string): string {
+  let out = "";
+  for (const segment of path) {
+    if (typeof segment === "number") out += `[${segment}]`;
+    else out += out.length === 0 ? String(segment) : `.${String(segment)}`;
+  }
+  return out.length === 0 ? key : `${out}.${key}`;
+}
+
+// La descente dans invalid_union est necessaire et non defensive : Zod n'aplatit une
+// unrecognized_keys que lorsqu'elle est la SEULE anomalie du membre. Un champ requis mal
+// orthographie en produit deux, la cle inconnue et le champ manquant, et la cle se retrouve
+// alors enterree sous un invalid_union avec un chemin relatif a son membre, d'ou le prefixe.
+// Les unions a discriminant sont declarees comme telles pour que cette descente n'explore
+// que le membre vise : sur une union libre, chaque membre essaye signale les cles qui lui
+// manquent et le message se mettrait a nommer des champs legitimes ailleurs.
+function collectUnknownFields(
+  issues: readonly z.core.$ZodIssue[],
+  prefix: readonly PropertyKey[],
+  into: Set<string>,
+): void {
+  for (const issue of issues) {
+    const path = [...prefix, ...issue.path];
+    if (issue.code === "unrecognized_keys") {
+      for (const key of issue.keys) into.add(formatFieldPath(path, key));
+      continue;
+    }
+    if (issue.code === "invalid_union") {
+      for (const branch of issue.errors) collectUnknownFields(branch, path, into);
+    }
+  }
+}
+
+function unknownFields(error: z.ZodError): string[] {
+  const names = new Set<string>();
+  collectUnknownFields(error.issues, [], names);
+  return [...names];
+}
+
 export const uiRoutes = new OpenAPIHono({
   defaultHook: (result, c) => {
-    if (!result.success) {
-      return c.json({ error: "invalid_body", message: "Missing or invalid fields" }, 400);
+    if (result.success) return;
+
+    // Une cle inconnue passe devant les champs manquants, parce qu'elle les explique : un
+    // champ requis mal orthographie produit les deux issues a la fois, et seul son nom dit
+    // a l'auteur ou regarder. Code distinct d'invalid_body pour la meme raison, un blob
+    // ampute de la restriction qu'on croyait lui donner n'est pas un corps mal forme.
+    const unknown = unknownFields(result.error);
+    if (unknown.length > 0) {
+      const quoted = unknown.map((name) => `"${name}"`).join(", ");
+      const label = unknown.length === 1 ? "field" : "fields";
+      return c.json({ error: "unknown_field", message: `Unknown ${label}: ${quoted}` }, 400);
     }
+
+    return c.json({ error: "invalid_body", message: "Missing or invalid fields" }, 400);
   },
 });
 

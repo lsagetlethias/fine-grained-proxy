@@ -1,6 +1,6 @@
 import { test } from "node:test";
 
-import { assertEquals, assertNotEquals } from "../_assert.ts";
+import { assertEquals, assertNotEquals, assertStringIncludes } from "../_assert.ts";
 import { networkFailure } from "../_net.ts";
 import { app } from "../../src/main.ts";
 
@@ -229,7 +229,7 @@ test("POST /api/generate with ttl 0 is valid (no expiration)", async () => {
   teardown();
 });
 
-test("AC-63.19: POST /api/generate with an unknown field in body is refused with 400 invalid_body", async () => {
+test("AC-63.19: POST /api/generate with an unknown field in body is refused with 400 unknown_field", async () => {
   setup();
   // Le stripping ne protege pas, il masque : un champ mal orthographie serait jete et le blob
   // partirait sans la restriction que son auteur croit avoir posee.
@@ -249,7 +249,8 @@ test("AC-63.19: POST /api/generate with an unknown field in body is refused with
   const body = await res.json();
 
   assertEquals(res.status, 400);
-  assertEquals(body.error, "invalid_body");
+  assertEquals(body.error, "unknown_field");
+  assertStringIncludes(body.message, "extra_field");
   assertEquals(res.headers.get("X-FGP-Source"), "proxy");
 
   teardown();
