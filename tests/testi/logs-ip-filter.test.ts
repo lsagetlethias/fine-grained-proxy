@@ -1,14 +1,17 @@
 import { test } from "node:test";
 
-import { assertEquals, assertExists } from "../_assert.ts";
+import { assertEquals, assertExists, assertNotEquals } from "../_assert.ts";
 import { app } from "../../src/main.ts";
+import { logsRoutes } from "../../src/routes/logs.tsx";
 import { type BlobConfig, encryptBlob } from "../../src/crypto/blob.ts";
 import { _resetStoreForTests, subscribe } from "../../src/logs/store.ts";
 import { computeBlobId } from "../../src/logs/blob-id.ts";
 
 // Serie AC-66 : extension du controle a /logs/stream et dispense allowAnyOrigin. La route
-// est documentee dans l'OpenAPI, contrairement a la route proxy : son enum d'erreurs fait
-// donc partie du contrat teste ici.
+// n'est pas documentee dans l'OpenAPI, comme la route proxy : ses codes d'erreur se verifient
+// donc sur le corps reellement servi, jamais sur un schema declare.
+
+type RegistryDefinition = { route?: { path?: string } };
 
 const SALT = "test-logs-ip-salt";
 const CLIENT_KEY = "client-key-test-padding-0123";
@@ -305,35 +308,52 @@ test("AC-66.13: /api/decode n'est pas soumis au controle d'origine", async () =>
   }
 });
 
-test("AC-66.8: /logs/stream est absent de l'OpenAPI servi", {
-  // En todo et non rouge : le defaut est reel, il precede ce lot, et sa correction est une
-  // decision de contrat public laissee hors d'un lot sur le filtrage d'origine. En todo le
-  // point reste lisible, il ne mange pas la pipeline, et personne ne le croit couvert.
-  // Prefere a skip, qui n'executerait rien : ici le jour ou le registre est publie, node
-  // signale un todo reussi, donc le critere se reclame tout seul.
+test("AC-66.8: aucune route /logs n'est documentee, ni publiee ni declaree a vide", async () => {
+  // Le defaut d'origine : streamRoute etait defini par createRoute et enregistre par
+  // logsRoutes.openAPIRegistry.registerPath, quand /api/openapi.json est servi par
+  // uiRoutes.doc(), qui ne publie que le registre de uiRoutes. La declaration n'etait donc
+  // lue par personne.
   //
-  // Le defaut : src/routes/logs.tsx definit streamRoute par createRoute et l'enregistre
-  // par logsRoutes.openAPIRegistry.registerPath, mais /api/openapi.json est servi par
-  // uiRoutes.doc(), qui ne publie que le registre de uiRoutes. Aucune route /logs* n'y
-  // figure, /logs/health comprise. La route est donc documentee dans le code et lue par
-  // personne, et la publier elargirait le contrat public de l'instance.
+  // Tranche en retirant la declaration et non en la publiant : la section 14 de
+  // docs/specs.md pose en non-goal v1 l'absence d'API JSON publique pour les logs, et sa
+  // table des codes d'erreur tient le role que ce createRoute pretendait tenir. Publier
+  // aurait de plus revele la feature sur une instance qui l'a coupee, /logs/health repondant
+  // 200 meme sous kill switch off.
   //
-  // Ce qui tient malgre tout : ip_forbidden doit figurer dans StreamErrorSchema, publie ou
-  // non. Un schema qui declare invalide le corps que sa route rend est faux. Cette moitie
-  // est couverte par AC-66.1, qui lit le corps reellement servi.
-  todo: "registre de logsRoutes non publie, correction hors de ce lot",
-}, async () => {
+  // Ce que ce critere garde donc : la spec ne documente aucune route /logs, et rien ne reste
+  // declare dans logs.tsx en attente d'une publication. healthRoute fait exception et doit
+  // rester : il passe par logsRoutes.openapi(), qui type la reponse de son handler, la ou
+  // registerPath n'avait aucun effet.
+  //
+  // ip_forbidden n'est pas verifie ici : sans schema, il se verifie sur le corps servi, ce
+  // que fait AC-66.1.
   setEnv();
   try {
     const res = await app.request("/api/openapi.json");
-    const spec = await res.json();
-    const stream = spec.paths?.["/logs/stream"]?.get;
-    assertExists(stream, "/logs/stream absent de l'OpenAPI servi : registre non publie");
-    const schema = stream.responses?.["403"]?.content?.["application/json"]?.schema;
-    assertExists(schema, "reponse 403 de /logs/stream non documentee");
-    const codes: string[] = schema.properties?.error?.enum ?? [];
-    assertEquals(codes.includes("ip_forbidden"), true, JSON.stringify(codes));
-    assertEquals(codes.includes("logs_not_enabled"), true, JSON.stringify(codes));
+    const spec = (await res.json()) as { paths?: Record<string, unknown> };
+    const paths = Object.keys(spec.paths ?? {});
+
+    assertNotEquals(paths.length, 0, "spec vide, le critere ne verifie rien");
+    assertEquals(
+      paths.filter((path) => path.startsWith("/logs")),
+      [],
+      "une route /logs est entree dans le contrat public",
+    );
+
+    const declared = (logsRoutes.openAPIRegistry.definitions as RegistryDefinition[])
+      .map((definition) => definition.route?.path)
+      .filter((path): path is string => path !== undefined);
+
+    assertEquals(
+      declared.filter((path) => path !== "/logs/health"),
+      [],
+      `declaration OpenAPI sans consommateur dans logs.tsx : ${declared.join(", ")}`,
+    );
+    assertEquals(
+      declared.includes("/logs/health"),
+      true,
+      "healthRoute a disparu, son handler n'est plus type par HealthResponseSchema",
+    );
   } finally {
     clearEnv();
   }
