@@ -10,11 +10,19 @@ import {
   TokenSection,
 } from "./config/form-auth.tsx";
 import { ScopesSection, TestScopeSection } from "./config/form-scopes.tsx";
+import { IpFiltersSection } from "./config/form-ip-filters.tsx";
 import { ByokSection, GenerateSection, TtlSection } from "./config/form-delivery.tsx";
 import { ErrorBanner, ResultSection } from "./config/result.tsx";
 import { Sidebar } from "./config/sidebar.tsx";
+import type { SeenAddress } from "./config/ip-seen.ts";
 
-export function ConfigPage({ commitHash = "dev" }: { commitHash?: string }) {
+export function ConfigPage({
+  commitHash = "dev",
+  seenAddress = { state: "unknown" },
+}: {
+  commitHash?: string;
+  seenAddress?: SeenAddress;
+}) {
   return (
     <Layout>
       <PageHeader />
@@ -34,9 +42,11 @@ export function ConfigPage({ commitHash = "dev" }: { commitHash?: string }) {
               <ScalingoAddonSection />
               <ScalingoAppsSection />
               <ScopesSection />
+              {/* Meme famille que les scopes : ce que le blob autorise. */}
+              <IpFiltersSection seen={seenAddress} />
               <TtlSection />
               <ByokSection />
-              <GenerateSection />
+              <GenerateSection seen={seenAddress} />
               <TestScopeSection />
             </form>
 

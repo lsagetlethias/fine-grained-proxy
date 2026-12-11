@@ -15,6 +15,7 @@ import { setupLogsTab } from "./client/logs-tab.ts";
 import { setupAuthHeaders } from "./client/auth-headers.ts";
 import { setupAddons } from "./client/addons.ts";
 import { setupByok } from "./client/byok.ts";
+import { setupIpFilters } from "./client/ip-filters.ts";
 import { syncAuthModeVisibility } from "./client/auth-mode.ts";
 import type { AuthModeDeps } from "./client/auth-mode.ts";
 import type { AppsPermissionsState } from "./client/types.ts";
@@ -85,8 +86,9 @@ import type { AppsPermissionsState } from "./client/types.ts";
     }),
   };
   const byok = setupByok();
+  const ipFilters = setupIpFilters();
 
-  setupShareConfig(state, authDeps, showError);
+  setupShareConfig(state, authDeps, ipFilters, showError);
 
   els.authSelect.addEventListener("change", function () {
     syncAuthModeVisibility();
@@ -99,11 +101,11 @@ import type { AppsPermissionsState } from "./client/types.ts";
   setupPresets(els, state, appsPerms, doUpdateVisibility, authDeps, byok);
   setupApps(els, state, appsPerms, showError, hideError, doUpdateVisibility, authDeps.addons);
   setupTtl(els);
-  const getLogsConfig = setupLogsTab();
-  setupGenerate(els, state, showError, hideError, getLogsConfig, authDeps, byok);
+  const getLogsConfig = setupLogsTab(ipFilters);
+  setupGenerate(els, state, showError, hideError, getLogsConfig, authDeps, byok, ipFilters);
   setupClipboard();
   setupTestScope(state, authDeps);
-  setupImportConfig(authDeps, state);
+  setupImportConfig(authDeps, state, ipFilters);
   setupTabs();
   setupDocLinks();
 

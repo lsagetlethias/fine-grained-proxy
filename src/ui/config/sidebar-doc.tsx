@@ -196,6 +196,21 @@ export function DocPanel() {
               </div>
               <div>
                 <dt class="font-medium text-gray-800 dark:text-gray-200">
+                  <code class="font-mono text-xs">ip_forbidden</code> (403)
+                </dt>
+                <dd>
+                  L'adresse d'o&ugrave; part la requ&ecirc;te n'est dans aucun pr&eacute;fixe de la
+                  section &laquo; Restreindre l'origine des appels &raquo;, ou l'instance n'a pas pu
+                  l'&eacute;tablir de fa&ccedil;on fiable. Le message donne l'adresse vue par le
+                  proxy, jamais la liste autoris&eacute;e : c'est cette adresse qu'il faut
+                  transmettre &agrave; l'auteur du blob. Une instance qui re&ccedil;oit des
+                  en-t&ecirc;tes de proxy sans d&eacute;clarer{" "}
+                  <code class="font-mono text-xs">FGP_TRUSTED_PROXY_HOPS</code> refuse tout blob
+                  filtr&eacute;, quelle que soit la liste.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-800 dark:text-gray-200">
                   <code class="font-mono text-xs">token_expired</code> (410)
                 </dt>
                 <dd>

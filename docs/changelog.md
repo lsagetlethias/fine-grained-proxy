@@ -1,5 +1,19 @@
 # Changelog
 
+## 8 décembre 2026
+
+- Nouveau filtrage par adresse IP : un blob peut lister jusqu'à 16 plages CIDR (IPv4 et IPv6) et refuse toute requête venue d'ailleurs, en `403 ip_forbidden`. Le message donne l'adresse vue par le proxy, jamais la liste. Sans liste, rien ne change pour vos blobs existants
+- Le filtre vaut aussi pour la consultation des journaux (`/logs/stream`) : un porteur du blob et de la clé hors de la liste ne peut plus les lire. Une case de l'onglet Logs, « Lire ces journaux depuis n'importe quelle adresse », lève cette restriction pour les journaux seulement, jamais pour les requêtes
+- Un blob filtré par IP est un blob v6, qu'un proxy plus ancien refuse plutôt que de le servir sans le filtre
+- La page de configuration affiche l'adresse que le serveur voit pour vous, ou explique pourquoi elle ne peut pas la déterminer
+- **Breaking** : dans le flux `/logs/stream`, le champ `ipPrefix` d'une entrée est désormais omis quand l'origine n'est pas établie, au lieu d'être une chaîne vide. Un client qui lit ce champ doit tolérer son absence
+- La page `/logs` explique un refus d'origine (adresse hors liste, ou adresse impossible à établir) et la manière d'y remédier, au lieu d'afficher le code d'erreur brut
+- Une entrée du flux `/logs/stream` porte désormais le code d'erreur de FGP quand la réponse vient du proxy : un `403` produit par FGP ne se confond plus avec un `403` de votre API cible, pour tous les refus et pas seulement le filtre IP
+- Les entrées de journal sans adresse portent un champ qui dit pourquoi (en-tête de provenance sans saut déclaré, ou `X-Forwarded-For` insuffisant), et la page `/logs` affiche la correction qui correspond à la cause
+- Le refus d'origine sur `/logs/stream` est journalisé quand les logs sont actifs sur le blob, pour que l'opérateur voie un blob utilisé hors de son périmètre
+- **Breaking** : l'IP des journaux n'a plus de repli. Quand `X-Forwarded-For` est absent ou trop court avec `FGP_TRUSTED_PROXY_HOPS` supérieur à 0, ou quand un en-tête de provenance arrive avec la variable à `0`, l'entrée de journal n'a plus d'adresse au lieu d'afficher `X-Real-IP` ou l'adresse du routeur. Le journal et le filtre IP désignent désormais la même adresse pour une même requête
+- **Opérateurs** : `FGP_TRUSTED_PROXY_HOPS` devient un réglage de sécurité, plus seulement de confort pour les logs. Sur un blob filtré, une instance à `0` refuse toute requête qui porte `X-Forwarded-For` ou `X-Real-IP`, car elle ne sait pas qui appelle. Derrière un routeur, déclarez le nombre de sauts (`1` sur Scalingo), sinon les blobs filtrés sont inutilisables
+
 ## 1er décembre 2026
 
 - **Opérateurs** : nouvelle variable optionnelle `FGP_PUBLIC_URL`, l'URL publique de votre instance. Elle alimente les balises `canonical` et `og:url` des pages, qui pointaient jusqu'ici en dur sur l'ancienne instance Deno Deploy. Sans elle, ces deux balises ne sont plus émises

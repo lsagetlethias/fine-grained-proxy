@@ -29,6 +29,10 @@ const VOLATILE_HEADERS = new Set([
   // Mecanisme de decouverte /llms.txt (AC-40.14), pose sur les seules reponses HTML.
   // Ce n'est pas un en-tete de securite : le comparer ferait echouer la parite a tort.
   "link",
+  // Directive de cache, posee route par route sur ce qui ne doit pas etre mis en cache :
+  // la page de configuration porte l'adresse vue du visiteur (ADR-0012 D9). Pas plus un
+  // en-tete de securite que « link », et absente des erreurs FGP de la route proxy.
+  "cache-control",
 ]);
 
 const SECURITY_HEADER_NAMES = FGP_SECURITY_HEADERS.map(([name]) => name.toLowerCase());

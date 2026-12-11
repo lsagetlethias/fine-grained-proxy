@@ -54,7 +54,7 @@ Les douze variables lues par le serveur, leur caractere requis et ce qui s'appli
 | `SCALINGO_API_URL` | non | `https://api.osc-fr1.scalingo.com` |
 | `SCALINGO_AUTH_URL` | non | `https://auth.scalingo.com` |
 | `FGP_EGRESS_ALLOW_PRIVATE` | non | classification des destinations **active**. C'est le defaut sur, voir l'avertissement ci-dessous |
-| `FGP_TRUSTED_PROXY_HOPS` | non | `0` : `X-Forwarded-For` et `X-Real-IP` sont ignores, l'IP des logs est celle du pair |
+| `FGP_TRUSTED_PROXY_HOPS` | non | `0` : l'IP des logs est celle du pair, et une requete qui porte `X-Forwarded-For` ou `X-Real-IP` n'a pas d'IP etablie : **refusee** sur un blob filtre par IP, sans IP dans le journal |
 | `FGP_PUBLIC_URL` | non | aucune balise `canonical` ni `og:url` sur les pages HTML. Une valeur qui n'est pas une URL http(s) vaut absence |
 | `FGP_LOGS_ENABLED` | non | feature `/logs` **desactivee** : `/logs` et `/logs/stream` repondent 404, aucune capture n'a lieu. `/logs/health` repond toujours |
 | `FGP_LOGS_BUFFER_NETWORK` | non | `50` entries network par blob |
@@ -70,13 +70,15 @@ Le minimum a positionner :
 scalingo --app fgp-proxy env-set FGP_SALT="votre-salt-secret"
 ```
 
-Derriere le routeur Scalingo, pour que les logs voient l'IP reelle de l'appelant :
+Derriere le routeur Scalingo, pour que les logs et le filtrage IP voient l'IP reelle de l'appelant :
 
 ```bash
 scalingo --app fgp-proxy env-set FGP_TRUSTED_PROXY_HOPS="1"
 ```
 
-A `0`, l'en-tete est ignore et l'IP capturee est celle du routeur, pas celle du client. Au-dessus, l'IP retenue est la n-ieme de `X-Forwarded-For` en partant de la droite, jamais la premiere : la partie gauche est ecrite par l'appelant.
+A `0` et sans en-tete de provenance, l'IP capturee est celle du pair. Avec `X-Forwarded-For` ou `X-Real-IP` presents, elle n'est pas etablie : le journal n'affiche aucune IP plutot qu'un repli. Au-dessus de `0`, l'IP retenue est la n-ieme de `X-Forwarded-For` en partant de la droite, jamais la premiere : la partie gauche est ecrite par l'appelant.
+
+Cette variable est aussi un controle d'acces : elle decide a quelle adresse le filtrage IP des blobs (`ipFilters`) donne foi. A `0`, l'adresse du pair fait foi, et une requete qui porte `X-Forwarded-For` ou `X-Real-IP` est refusee en `403 ip_forbidden`, parce que l'instance ne sait pas qui appelle. Le meme controle s'applique a `/logs/stream`, sauf si le blob porte la dispense `logs.allowAnyOrigin`. **Derriere Scalingo, ne pas la declarer rend tout blob filtre inutilisable.** Ne declarez pas plus de sauts qu'il n'y en a : au-dela, la n-ieme adresse de la droite redevient une valeur ecrite par l'appelant.
 
 > **Ne jamais positionner `FGP_EGRESS_ALLOW_PRIVATE=1` sur une instance publique.**
 > Cet interrupteur desactive le refus des destinations non publiques, donc la garantie de destination de la politique de sortie (ADR-0009). L'instance redevient une SSRF non authentifiee : n'importe qui lui fait emettre des requetes vers le reseau prive de l'hebergeur, service de metadonnees compris, et en recupere la reponse. Il existe pour le developpement local et la suite de tests, rien d'autre.

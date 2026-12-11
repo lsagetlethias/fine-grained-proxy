@@ -34,6 +34,8 @@ test("AC-19.1: network entry has exactly the required fields", () => {
     status: 200,
     durationMs: 42,
     ipPrefix: "203.0.113.0/24",
+    originReason: null,
+    proxyError: null,
     ts: 1_700_000_000_000,
     queryParamNames: null,
   });
@@ -155,6 +157,8 @@ test("AC-19.11 + AC-19.12: no upstream token nor client key leaks into network e
     status: 201,
     durationMs: 100,
     ipPrefix: "10.0.0.0/24",
+    originReason: null,
+    proxyError: null,
     ts: 1,
     queryParamNames: null,
   });

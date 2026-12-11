@@ -1,7 +1,7 @@
 import { encodeBase64Url } from "../crypto/base64url.ts";
 
 import { readLogsConfig } from "./config.ts";
-import type { DetailedEntry, NetworkEntry } from "./events.ts";
+import type { DetailedEntry, NetworkEntry, OriginReason } from "./events.ts";
 import { append } from "./store.ts";
 
 const IV_LENGTH = 12;
@@ -86,7 +86,9 @@ export interface NetworkContext {
   path: string;
   status: number;
   durationMs: number;
-  ipPrefix: string;
+  ipPrefix: string | null;
+  originReason: OriginReason | null;
+  proxyError: string | null;
   ts: number;
   queryParamNames: QueryParamNames | null;
 }
@@ -99,8 +101,10 @@ export function captureNetwork(ctx: NetworkContext): void {
     path: ctx.path,
     status: ctx.status,
     durationMs: ctx.durationMs,
-    ipPrefix: ctx.ipPrefix,
   };
+  if (ctx.ipPrefix !== null) entry.ipPrefix = ctx.ipPrefix;
+  if (ctx.originReason !== null) entry.originReason = ctx.originReason;
+  if (ctx.proxyError !== null) entry.proxyError = ctx.proxyError;
   if (ctx.queryParamNames) {
     entry.queryParamNames = ctx.queryParamNames.names;
     if (ctx.queryParamNames.repeats.length > 0) {

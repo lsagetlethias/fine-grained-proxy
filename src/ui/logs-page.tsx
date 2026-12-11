@@ -1,5 +1,76 @@
 import { FgpLogo, Layout } from "./layout.tsx";
 import { assetUrl } from "./asset-version.ts";
+import { ALERT_CAUTION_CLASS, ALERT_INFO_CLASS } from "./config/constants.ts";
+import { AlertInfoIcon, AlertTriangleIcon } from "./config/icons.tsx";
+
+// Les deux causes d'une origine non resolue appellent des corrections opposees, donc elles
+// ne partagent ni banniere ni explication : un texte commun prescrirait a l'operateur qui a
+// sur-declare ses sauts d'en declarer davantage. Quatre corps, cause par variante, et le
+// client ne bascule que des attributs `hidden` : aucune classe n'est calculee en JS.
+function OriginCauseSome() {
+  return (
+    <>
+      <p data-origin-cause="untrusted_provenance">
+        Ces requêtes portaient un en-tête <code class="font-mono">X-Forwarded-For</code> ou{" "}
+        <code class="font-mono">X-Real-IP</code> alors qu'aucun saut de proxy n'est déclaré :
+        l'instance ne devine pas qui appelle et n'enregistre aucune adresse. Si seules quelques
+        requêtes sont concernées, un appelant a peut-être ajouté ces en-têtes lui-même et il n'y a
+        rien à corriger. Si toutes le sont, l'opérateur doit positionner{" "}
+        <code class="font-mono">FGP_TRUSTED_PROXY_HOPS</code> au nombre de proxys de confiance
+        devant l'instance (<code class="font-mono">1</code> sur Scalingo).
+      </p>
+      <p data-origin-cause="forwarded_insufficient" hidden>
+        Ces requêtes sont arrivées avec un <code class="font-mono">X-Forwarded-For</code> absent,
+        illisible ou plus court que le nombre de sauts déclarés par{" "}
+        <code class="font-mono">FGP_TRUSTED_PROXY_HOPS</code> : l'instance n'enregistre aucune
+        adresse plutôt qu'une adresse que l'appelant aurait pu écrire. Si seules quelques requêtes
+        sont concernées, elles ne sont pas passées par le proxy déclaré et il n'y a rien à corriger.
+        Si toutes le sont, ne déclarez pas davantage de sauts, déclarez-en moins : la variable ne
+        doit pas dépasser le nombre réel de proxys de confiance. Un proxy qui écrit lui-même une
+        valeur invalide dans <code class="font-mono">X-Forwarded-For</code> produit le même symptôme
+        : vérifiez-le avant de baisser une valeur déjà juste.
+      </p>
+    </>
+  );
+}
+
+function OriginCauseAll() {
+  return (
+    <>
+      <p data-origin-cause="untrusted_provenance">
+        L'instance reçoit des en-têtes <code class="font-mono">X-Forwarded-For</code> ou{" "}
+        <code class="font-mono">X-Real-IP</code> sans saut de proxy déclaré, donc elle ne sait pas
+        qui appelle et n'enregistre aucune adresse. Cause la plus courante : un routeur ou un
+        reverse proxy devant l'instance. L'opérateur doit positionner{" "}
+        <code class="font-mono">FGP_TRUSTED_PROXY_HOPS</code> au nombre de proxys de confiance (
+        <code class="font-mono">1</code> sur Scalingo). Si vous n'êtes pas l'opérateur,
+        transmettez-lui ce message.
+      </p>
+      <p data-origin-cause="forwarded_insufficient" hidden>
+        <code class="font-mono">FGP_TRUSTED_PROXY_HOPS</code> déclare plus de sauts que n'en
+        comptent les requêtes reçues : <code class="font-mono">X-Forwarded-For</code> est absent,
+        illisible ou trop court, donc l'instance n'enregistre aucune adresse. L'opérateur doit
+        ramener la variable au nombre réel de proxys de confiance, sans l'augmenter, ou vérifier que
+        le proxy pose bien <code class="font-mono">X-Forwarded-For</code> et qu'il n'y écrit pas de
+        valeur invalide : dans ce cas, baisser une valeur déjà juste ne change rien. Si vous n'êtes
+        pas l'opérateur, transmettez-lui ce message.
+      </p>
+    </>
+  );
+}
+
+// Le tampon d'un processus ne porte qu'une cause, la variable etant fixee pour sa duree de
+// vie. Le mixte n'arrive qu'apres une reconnexion servie par une autre instance : la
+// banniere affichee est alors celle de l'entree sans origine la plus recente, et cette
+// ligne denombre les autres.
+function OriginOtherCount() {
+  return (
+    <p data-origin-other hidden>
+      <span data-count-other></span> autre(s) entrée(s) ont une cause différente et ne sont pas
+      comptées ici.
+    </p>
+  );
+}
 
 export function LogsPage() {
   return (
@@ -170,6 +241,27 @@ export function LogsPage() {
           </header>
 
           <span id="logs-announce" class="sr-only" aria-live="polite" aria-atomic="true"></span>
+
+          <div id="logs-origin-some" hidden class={`${ALERT_INFO_CLASS} mb-4`}>
+            <AlertInfoIcon />
+            <div class="space-y-1">
+              <p class="font-medium">
+                Origine non résolue pour <span data-count-unresolved></span> entrées sur{" "}
+                <span data-count-total></span>.
+              </p>
+              <OriginCauseSome />
+              <OriginOtherCount />
+            </div>
+          </div>
+
+          <div id="logs-origin-all" hidden class={`${ALERT_CAUTION_CLASS} mb-4`}>
+            <AlertTriangleIcon />
+            <div class="space-y-1">
+              <p class="font-medium">Origine non résolue pour toutes les entrées affichées.</p>
+              <OriginCauseAll />
+              <OriginOtherCount />
+            </div>
+          </div>
 
           <section class="rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800/50 relative">
             <header class="border-b border-gray-200 px-4 py-3 dark:border-gray-700">

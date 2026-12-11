@@ -6,6 +6,9 @@ export interface PublicConfig {
   target: string;
   auth: Auth;
   scopes: unknown[];
+  // Des plages d'adresses ne sont pas un secret d'authentification : le partage ne les
+  // redacte pas, un blob partage reproduit donc le filtre de l'original (specs §20.7).
+  ipFilters?: string[];
   ttl: number;
   test?: {
     method: string;

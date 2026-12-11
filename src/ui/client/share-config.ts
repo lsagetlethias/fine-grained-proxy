@@ -8,10 +8,12 @@ import { restoreScopeFilters } from "./restore-filters.ts";
 import type { ScopeFiltersData } from "./types.ts";
 import { applyAuthToForm, buildShareAuth } from "./auth-mode.ts";
 import type { AuthModeDeps } from "./auth-mode.ts";
+import type { IpFiltersApi } from "./ip-filters.ts";
 
 function readCurrentConfig(
   filtersData: ScopeFiltersData,
   authDeps: AuthModeDeps,
+  ipFilters: IpFiltersApi,
 ): PublicConfig | null {
   const target = (document.getElementById("target") as HTMLInputElement | null)?.value ?? "";
   const auth = buildShareAuth(authDeps);
@@ -42,7 +44,16 @@ function readCurrentConfig(
     ? { method: testMethod ?? "GET", path: testPath, body: testBody || undefined }
     : undefined;
 
-  return { name, target, auth, scopes, ttl, test };
+  const ipEntries = ipFilters.readEntries();
+  return {
+    name,
+    target,
+    auth,
+    scopes,
+    ipFilters: ipEntries.length > 0 ? ipEntries : undefined,
+    ttl,
+    test,
+  };
 }
 
 function scopeToLine(scope: unknown): string {
@@ -60,7 +71,7 @@ function updateTitle(name?: string): void {
   document.title = name ? `${name} : ${DEFAULT_TITLE}` : DEFAULT_TITLE;
 }
 
-function applyConfig(config: PublicConfig, authDeps: AuthModeDeps): void {
+function applyConfig(config: PublicConfig, authDeps: AuthModeDeps, ipFilters: IpFiltersApi): void {
   const nameInput = document.getElementById("config-name") as HTMLInputElement | null;
   if (nameInput && config.name) nameInput.value = config.name;
   updateTitle(config.name);
@@ -69,6 +80,7 @@ function applyConfig(config: PublicConfig, authDeps: AuthModeDeps): void {
   if (targetInput) targetInput.value = config.target;
 
   applyAuthToForm(config.auth, authDeps, true);
+  ipFilters.setEntries(config.ipFilters ?? []);
 
   const scopesTextarea = document.getElementById("scopes") as HTMLTextAreaElement | null;
   if (scopesTextarea) {
@@ -109,8 +121,9 @@ function applyConfig(config: PublicConfig, authDeps: AuthModeDeps): void {
 async function updateShareUrl(
   filtersData: ScopeFiltersData,
   authDeps: AuthModeDeps,
+  ipFilters: IpFiltersApi,
 ): Promise<void> {
-  const config = readCurrentConfig(filtersData, authDeps);
+  const config = readCurrentConfig(filtersData, authDeps, ipFilters);
   if (!config) {
     const url = new URL(window.location.href);
     url.searchParams.delete("c");
@@ -127,6 +140,7 @@ async function updateShareUrl(
 export function setupShareConfig(
   filtersData: ScopeFiltersData,
   authDeps: AuthModeDeps,
+  ipFilters: IpFiltersApi,
   showError: (msg: string) => void,
 ): void {
   let initializing = false;
@@ -136,7 +150,7 @@ export function setupShareConfig(
   if (encoded) {
     initializing = true;
     decodePublicConfig(encoded).then((config) => {
-      applyConfig(config, authDeps);
+      applyConfig(config, authDeps, ipFilters);
       const report = restoreScopeFilters(config.scopes, filtersData);
       // Un filtre que le formulaire ne sait pas reafficher ne doit pas disparaitre en
       // silence : regenerer depuis cet ecran produirait un token plus large que celui qui
@@ -167,7 +181,7 @@ export function setupShareConfig(
     if (initializing) return;
     if (debounceTimer !== null) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
-      updateShareUrl(filtersData, authDeps);
+      updateShareUrl(filtersData, authDeps, ipFilters);
     }, 500);
   }
 
@@ -204,5 +218,13 @@ export function setupShareConfig(
   if (bodyFiltersPanel) {
     bodyFiltersPanel.addEventListener("input", scheduleUpdate);
     bodyFiltersPanel.addEventListener("change", scheduleUpdate);
+  }
+
+  // Des plages d'adresses ne sont pas un secret : elles voyagent dans le lien de partage,
+  // contrairement aux valeurs de headers et a la cle personnalisee.
+  const ipList = document.getElementById("ip-filters-list");
+  if (ipList) {
+    ipList.addEventListener("input", scheduleUpdate);
+    ipList.addEventListener("change", scheduleUpdate);
   }
 }

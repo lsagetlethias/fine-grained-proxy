@@ -4,6 +4,7 @@ import { applyAuthToForm } from "./auth-mode.ts";
 import type { AuthModeDeps } from "./auth-mode.ts";
 import { restoreScopeFilters } from "./restore-filters.ts";
 import type { ScopeFiltersData } from "./types.ts";
+import type { IpFiltersApi } from "./ip-filters.ts";
 
 interface RedactedHeaderEntry {
   name: string;
@@ -19,6 +20,7 @@ interface DecodeResponse {
   target: string;
   auth: DecodedAuth;
   scopes: unknown[];
+  ipFilters?: string[];
   ttl: number;
   createdAt: number;
   version: number;
@@ -64,11 +66,13 @@ function applyDecodedConfig(
   data: DecodeResponse,
   authDeps: AuthModeDeps,
   filtersData: ScopeFiltersData,
+  ipFilters: IpFiltersApi,
 ): void {
   const targetInput = document.getElementById("target") as HTMLInputElement | null;
   if (targetInput) targetInput.value = data.target;
 
   applyAuthToForm(toFormAuth(data.auth), authDeps, true);
+  ipFilters.setEntries(data.ipFilters ?? []);
 
   const scopesTextarea = document.getElementById("scopes") as HTMLTextAreaElement | null;
   if (scopesTextarea) {
@@ -104,7 +108,11 @@ function applyDecodedConfig(
   }
 }
 
-export function setupImportConfig(authDeps: AuthModeDeps, filtersData: ScopeFiltersData): void {
+export function setupImportConfig(
+  authDeps: AuthModeDeps,
+  filtersData: ScopeFiltersData,
+  ipFilters: IpFiltersApi,
+): void {
   const importBlobInput = assertElement("import-blob", HTMLInputElement);
   const importKeyInput = assertElement("import-key", HTMLInputElement);
   const btnDecode = assertElement("btn-import-decode", HTMLButtonElement);
@@ -155,7 +163,7 @@ export function setupImportConfig(authDeps: AuthModeDeps, filtersData: ScopeFilt
         return;
       }
 
-      applyDecodedConfig(data, authDeps, filtersData);
+      applyDecodedConfig(data, authDeps, filtersData, ipFilters);
 
       const usesHeaders = typeof data.auth !== "string" && data.auth.type === "headers";
       importStatus.textContent = usesHeaders

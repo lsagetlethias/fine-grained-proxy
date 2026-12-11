@@ -1,4 +1,3 @@
-import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context, MiddlewareHandler } from "hono";
 
 import { type BlobConfig, BlobPolicyError, decryptBlobWithKey, isExpired } from "../crypto/blob.ts";
@@ -12,12 +11,14 @@ import {
   egressFetch,
   parseTargetUrl,
 } from "../net/egress.ts";
+import { ipAccessDenial } from "./ip-filter.ts";
 import { checkRequestAccess, type Scope } from "./scopes.ts";
 import { FGP_SOURCE_HEADER, FGP_SOURCE_PROXY, FGP_SOURCE_UPSTREAM } from "../constants.ts";
 import { logsEnabled, readLogsConfig } from "../logs/config.ts";
 import { computeBlobId } from "../logs/blob-id.ts";
 import { captureDetailed, captureNetwork, extractQueryParamNames } from "../logs/capture.ts";
-import { extractClientIp, truncateIp } from "../logs/ip.ts";
+import { logIpPrefix, logOriginReason } from "../logs/ip.ts";
+import { resolveRequestIp } from "../net/client-ip.ts";
 import { readEnv } from "../env.ts";
 
 const MAX_BLOB_LENGTH = 4096;
@@ -281,6 +282,35 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
     return jsonError(c, 410, "token_expired", "This token has expired");
   }
 
+  // Calcule avant le controle d'origine, et pas apres : un refus d'origine se journalise.
+  // C'est le refus que l'operateur a le plus besoin de voir, une requete refusee pour son
+  // origine signale un blob qui circule hors de son perimetre.
+  const logsActive = logsEnabled() && config.logs?.enabled === true;
+  const detailedActive = logsActive && config.logs?.detailed === true;
+
+  // Avant la validation du mode d'auth et avant toute lecture du corps : un appelant hors
+  // liste ne fait pas bufferiser 512 Ko. Reste avant la verification des scopes, a l'inverse
+  // de la destination et des credentials : ce controle ne declenche ni DNS ni appel reseau,
+  // et refuser l'origine avant d'evaluer la demande evite d'apprendre a une origine non
+  // autorisee quels scopes porte le blob qu'elle detient (ADR-0012 D7).
+  if (config.ipFilters && config.ipFilters.length > 0) {
+    const denial = ipAccessDenial(config.ipFilters, resolveRequestIp(c));
+    if (denial) {
+      return await finishWithCapture(
+        c,
+        config,
+        blobRaw,
+        derivedKey,
+        proxyPath,
+        startedAt,
+        logsActive,
+        false,
+        null,
+        jsonError(c, 403, "ip_forbidden", denial),
+      );
+    }
+  }
+
   const validAuthModes = ["bearer", "basic", "scalingo-exchange"];
   if (
     typeof config.auth === "string" &&
@@ -289,9 +319,6 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
   ) {
     return jsonError(c, 400, "invalid_auth_mode", "Unsupported auth mode: " + config.auth);
   }
-
-  const logsActive = logsEnabled() && config.logs?.enabled === true;
-  const detailedActive = logsActive && config.logs?.detailed === true;
 
   const methodsWithBody = ["POST", "PUT", "PATCH", "DELETE"];
   const hasBodyMethod = methodsWithBody.includes(c.req.method.toUpperCase());
@@ -471,14 +498,16 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
   );
 }
 
-// getConnInfo lit c.env.incoming.socket : hors d'un serveur Node, app.fetch est appele
-// sans cet env et l'acces leve. Une adresse de pair introuvable ne doit pas faire perdre
-// l'entree de log qui l'accompagne, extractClientIp recoit donc la chaine vide.
-function peerAddress(c: Context): string {
+// Le corps n'est lu que sur une reponse de FGP, jamais sur une reponse de l'amont : celle-ci
+// est relayee en flux, et la cloner pour la lire mettrait en tampon ce que l'ADR-0010 tient
+// a ne pas bufferiser. Le clone laisse l'original intact.
+async function proxyErrorCode(response: Response): Promise<string | null> {
+  if (response.headers.get(FGP_SOURCE_HEADER) !== FGP_SOURCE_PROXY) return null;
   try {
-    return getConnInfo(c).remote.address ?? "";
+    const body = (await response.clone().json()) as { error?: unknown };
+    return typeof body.error === "string" ? body.error : null;
   } catch {
-    return "";
+    return null;
   }
 }
 
@@ -502,7 +531,9 @@ async function finishWithCapture(
   try {
     const blobId = await computeBlobId(blobRaw);
     const method = c.req.method.toUpperCase();
-    const ipPrefix = truncateIp(extractClientIp(c.req.raw.headers, peerAddress(c)));
+    // Une origine non resolue degrade l'entree, elle n'interrompt pas la capture : son
+    // absence part avec sa cause, dont la correction n'est pas la meme d'un cas a l'autre.
+    const resolution = resolveRequestIp(c);
 
     captureNetwork({
       blobId,
@@ -510,7 +541,9 @@ async function finishWithCapture(
       path: proxyPath,
       status: response.status,
       durationMs,
-      ipPrefix,
+      ipPrefix: logIpPrefix(resolution),
+      originReason: logOriginReason(resolution),
+      proxyError: await proxyErrorCode(response),
       ts,
       queryParamNames: extractQueryParamNames(new URL(c.req.url).search),
     });

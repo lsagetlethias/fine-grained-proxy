@@ -1,4 +1,5 @@
-import { readEnvInt } from "../env.ts";
+import type { ClientIpResolution } from "../middleware/ip-filter.ts";
+import type { OriginReason } from "./events.ts";
 
 export function truncateIp(ip: string): string {
   if (!ip) return "";
@@ -57,34 +58,29 @@ function expandIpv6(addr: string): string[] | null {
   });
 }
 
-// Ne jamais faire confiance a un en-tete de provenance sans savoir combien de sauts amont
-// sont dignes de confiance. Une IP fausse dans un journal est pire qu'une IP absente :
-// elle sera lue comme une preuve (ADR-0009 §5).
-export function trustedProxyHops(): number {
-  return readEnvInt("FGP_TRUSTED_PROXY_HOPS", 0, 0);
+// Prefixe du journal, null quand l'origine n'a pas ete etablie : l'entree part alors sans
+// champ d'origine, et la capture n'est jamais refusee pour autant.
+export function logIpPrefix(resolution: ClientIpResolution): string | null {
+  if (resolution.kind !== "established") return null;
+  const prefix = truncateIp(resolution.ip);
+  return prefix.length > 0 ? prefix : null;
 }
 
-export function extractClientIp(
-  headers: { get(name: string): string | null },
-  remoteAddr: string,
-): string {
-  const hops = trustedProxyHops();
-  if (hops <= 0) return remoteAddr;
-
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) {
-    const list = forwarded
-      .split(",")
-      .map((p) => p.trim())
-      .filter(Boolean);
-    // La n-ieme en partant de la droite : la partie gauche est ecrite par l'appelant,
-    // la partie droite par l'infrastructure.
-    const idx = list.length - hops;
-    if (idx >= 0 && idx < list.length) return list[idx];
-    return remoteAddr;
+// Les raisons de la resolution se ramenent a deux corrections opposees, et « no_peer » n'en
+// appelle aucune : il suppose qu'aucun en-tete de provenance n'a ete recu, donc la cause A
+// prescrirait de declarer des sauts qui ne changeraient rien. L'entree part alors sans
+// cause, elle garde sa cellule et ne compte dans aucune banniere : quand on ne sait pas quoi
+// prescrire, on ne prescrit rien.
+export function logOriginReason(resolution: ClientIpResolution): OriginReason | null {
+  if (resolution.kind !== "unresolved") return null;
+  switch (resolution.reason) {
+    case "untrusted_provenance":
+      return "untrusted_provenance";
+    // Le cas « illisible » de la cause B.
+    case "forwarded_insufficient":
+    case "invalid_address":
+      return "forwarded_insufficient";
+    case "no_peer":
+      return null;
   }
-
-  const real = headers.get("x-real-ip");
-  if (real?.trim()) return real.trim();
-  return remoteAddr;
 }
