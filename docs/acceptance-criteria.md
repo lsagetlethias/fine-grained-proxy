@@ -4117,11 +4117,11 @@ Ref : panne de production sur Scalingo. Le `Procfile` ne portait que 9 des 11 no
 **When** les lignes non commentees sont recensees
 **Then** seule `FGP_SALT` apparait non commentee. Toute variable optionnelle est commentee : la poser en clair sous `--env-file` ferait cesser le developpement local de ressembler a la production, ou elle est absente
 
-### AC-58.11 `readEnvInt` reprend exactement les rejets de l'ancien parsing
+### AC-58.11 `readEnvInt` ne retient qu'un entier decimal au moins egal au minimum
 
 **Given** des valeurs brutes absente, vide, non numerique, decimale, infinie, negative ou nulle
 **When** `readEnvInt` est appele avec un minimum de 1
-**Then** chacune de ces valeurs retombe sur le defaut fourni, et seule une valeur entiere superieure ou egale a 1 (espaces en trop tolerees) est retenue
+**Then** chacune de ces valeurs retombe sur le defaut fourni, et seule une suite de chiffres decimaux dont la valeur est superieure ou egale a 1 est retenue. Les zeros de tete ne changent pas la base : `"007"` vaut 7 et `"010"` vaut 10
 
 ### AC-58.12 Avec un minimum a zero, la valeur zero est retenue et le negatif retombe sur le defaut
 
@@ -4158,6 +4158,12 @@ Ref : panne de production sur Scalingo. Le `Procfile` ne portait que 9 des 11 no
 **Given** une instance ou `FGP_SALT` n'est pas definie du tout, sans qu'aucun refus de permission n'intervienne
 **When** `GET /api/salt` est appele
 **Then** la reponse est identique au cas precedent : `500 {"error": "server_error"}`, sans champ `salt`. Le repli de `readEnv` sur un refus d'acces ne change rien au cas d'une variable simplement non definie, deja couvert avant ce correctif
+
+### AC-58.18 `readEnvInt` refuse toute forme que la coercition numerique de JavaScript tolere sans etre une suite de chiffres decimaux
+
+**Given** une valeur brute qui n'est pas une suite de chiffres ASCII `0` a `9` : blancs ou saut de ligne autour (`" 7 "`, `"7\n"`), signe (`"+7"`, `"-0"`), exposant (`"1e1"`, `"1E1"`, `"1e+1"`), hexadecimal, binaire ou octal (`"0x10"`, `"0b11"`, `"0o17"`), partie decimale (`"7.0"`, `"7."`), separateur (`"1_0"`), chiffres d'un autre systeme d'ecriture, ou entier que le double ne represente pas exactement (`"9007199254740993"`, `"100000000000000000000"`)
+**When** `readEnvInt` est appele avec un minimum de 0 ou de 1
+**Then** le defaut fourni est rendu, jamais une valeur derivee de la lecture permissive. Pour `FGP_TRUSTED_PROXY_HOPS` c'est `0`, `X-Forwarded-For` reste ignore : `"1e1"` ne declare pas dix sauts de confiance. Les quatre reglages `FGP_LOGS_*` retombent de meme sur leur defaut. Un cas de test par forme refusee, pour qu'un echec nomme la forme qui repasse
 
 ---
 
@@ -4339,11 +4345,11 @@ Ref : `docs/adr/0012-filtrage-ip-du-blob.md` D4 et D6, `docs/specs.md` §20.3. L
 **When** l'adresse source est resolue
 **Then** aucune adresse n'est resolue. La tolerance porte sur une forme nommee, pas sur tout ce qui ressemble a une adresse suivie de bruit, sans quoi le dialecte tolerant deviendrait un analyseur permissif sur une valeur que l'appelant ecrit
 
-### AC-60.18 `FGP_TRUSTED_PROXY_HOPS` non entiere ou negative : retombe a zero saut
+### AC-60.18 `FGP_TRUSTED_PROXY_HOPS` qui n'est pas une suite de chiffres decimaux : retombe a zero saut
 
-**Given** `FGP_TRUSTED_PROXY_HOPS` a `-1`, `1.5`, `abc` ou la chaine vide
+**Given** `FGP_TRUSTED_PROXY_HOPS` a `-1`, `1.5`, `abc`, la chaine vide, ou une forme que la coercition numerique de JavaScript tire en entier (`0x1`, `1e1`, `+1`, `1.0`, `0b1`, blancs autour). `readEnvInt` ne retient que des chiffres decimaux (AC-58.18)
 **When** l'adresse source est resolue
-**Then** la resolution se comporte comme a zero saut declare, en particulier le refus d'AC-60.2 des qu'un en-tete de provenance est present. Une valeur illisible ne vaut jamais opt-in
+**Then** la resolution se comporte comme a zero saut declare, en particulier le refus d'AC-60.2 des qu'un en-tete de provenance est present. Une valeur illisible ne vaut jamais opt-in. Cas qui compte : `1e1` face a un `X-Forwarded-For` de onze entrees ecrit par l'appelant ne fait pas lire la deuxieme, l'origine reste non etablie. Dix ecrit `10` reste dix
 
 ### AC-60.19 Adresse du pair indisponible, zero saut, aucun en-tete : aucune adresse resolue
 
