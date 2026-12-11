@@ -7,6 +7,7 @@ import {
   type Scope,
   type ScopeEntry,
 } from "../middleware/scopes.ts";
+import { carriesIpFilters, isValidIpFilters } from "../middleware/ip-filter.ts";
 import { parseTargetUrl } from "../net/egress.ts";
 import { checkRegexSource, regexIssueMessage } from "./regex-policy.ts";
 import { fingerprint, getCachedKey, setCachedKey } from "./key-cache.ts";
@@ -17,6 +18,10 @@ const LEGACY_HEADER_PREFIX = "header:";
 export interface BlobLogsConfig {
   enabled: boolean;
   detailed: boolean;
+  // Nomme par ce qu'il ouvre : absent, le stream respecte « ipFilters ». Un « ipFiltered »
+  // aurait eu « true » pour valeur sure, et un generateur qui l'omet aurait ouvert le
+  // stream en silence (ADR-0012 D10).
+  allowAnyOrigin?: boolean;
 }
 
 export interface BlobConfig {
@@ -29,6 +34,7 @@ export interface BlobConfig {
   createdAt: number;
   name?: string;
   logs?: BlobLogsConfig;
+  ipFilters?: string[];
 }
 
 const PBKDF2_ITERATIONS = 100_000;
@@ -305,7 +311,7 @@ export async function decryptBlobWithKey(
   const config = parsed as BlobConfig;
   if (
     typeof config.v !== "number" ||
-    (config.v !== 2 && config.v !== 3 && config.v !== 4 && config.v !== 5) ||
+    (config.v !== 2 && config.v !== 3 && config.v !== 4 && config.v !== 5 && config.v !== 6) ||
     typeof config.target !== "string" ||
     !config.target ||
     !Array.isArray(config.scopes) ||
@@ -350,6 +356,18 @@ export async function decryptBlobWithKey(
   } else {
     // Un secret orphelin ne casse pas un acces legitime, mais il ne doit jamais ressortir.
     delete config.token;
+  }
+
+  // Hors de la branche des scopes : l'axe porte sur qui appelle, pas sur ce qu'il appelle,
+  // et sa version plancher ne depend d'aucun des autres axes.
+  if (config.ipFilters !== undefined && !isValidIpFilters(config.ipFilters)) {
+    throw new Error("Invalid blob: malformed BlobConfig");
+  }
+  // Symetrie du plancher, comme pour les queryFilters en v5 : un « v » sous-declare face a
+  // des ipFilters reellement presents fait ignorer la contrainte en silence, soit le
+  // fail-open exact que le bump de version ferme (ADR-0012 D3).
+  if (config.v < 6 && carriesIpFilters(config.ipFilters)) {
+    throw new Error("Invalid blob: malformed BlobConfig");
   }
 
   if (config.v === 2) {

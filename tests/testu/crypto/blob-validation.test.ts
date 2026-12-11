@@ -289,8 +289,8 @@ test("AC-6.1: decrypt rejects blob with deeply nested and exceeding depth limit"
   );
 });
 
-test("decrypt rejects blob with v: 6", async () => {
-  const raw = makeConfig({ v: 6 });
+test("decrypt rejects blob with v: 7", async () => {
+  const raw = makeConfig({ v: 7 });
   const blob = await encryptRaw(raw);
 
   await assertRejects(

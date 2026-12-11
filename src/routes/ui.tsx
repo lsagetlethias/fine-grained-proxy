@@ -27,6 +27,8 @@ import {
 } from "../auth/spec.ts";
 import { obtainAddonToken } from "../auth/credentials.ts";
 import { validateScopeLimits, validateScopePatterns } from "../middleware/scope-limits.ts";
+import { MAX_IP_FILTERS, validateIpFilters } from "../middleware/ip-filter.ts";
+import { resolveRequestIp } from "../net/client-ip.ts";
 import {
   buildUpstreamUrl,
   classifyLiteralHost,
@@ -38,6 +40,7 @@ import {
 } from "../net/egress.ts";
 import { renderLlmsTxt } from "./llms.ts";
 import { ConfigPage } from "../ui/config-page.tsx";
+import { describeSeenAddress } from "../ui/config/ip-seen.ts";
 import { ASSET_VERSION } from "../ui/asset-version.ts";
 import { checkRequestAccess, type Scope, splitPathAndQuery } from "../middleware/scopes.ts";
 import { FGP_SOURCE_HEADER, FGP_SOURCE_PROXY } from "../constants.ts";
@@ -86,6 +89,7 @@ const GenerateError400Schema = errorSchema(
     "invalid_key",
     "invalid_target",
     "invalid_scope",
+    "invalid_ip_filter",
   ],
   "GenerateError400",
 );
@@ -243,6 +247,10 @@ const LogsConfigSchema = z
   .object({
     enabled: z.boolean(),
     detailed: z.boolean(),
+    allowAnyOrigin: z.boolean().optional().openapi({
+      description:
+        "Let /logs/stream be read from any origin even when the blob carries ipFilters. Named after what it opens: absent means the stream follows ipFilters. Dropped when ipFilters is empty.",
+    }),
   })
   .openapi("LogsConfig");
 
@@ -277,6 +285,13 @@ const GenerateBodySchema = z
       example: "Production Scalingo",
       description: "Human-readable configuration name stored in the blob (optional)",
     }),
+    ipFilters: z
+      .array(z.string())
+      .optional()
+      .openapi({
+        example: ["203.0.113.0/24", "2001:db8::/32"],
+        description: `CIDR prefix allowlist, IPv4 or IPv6, at most ${MAX_IP_FILTERS} entries. Absent or empty constrains nothing. A non-empty list makes the blob version 6.`,
+      }),
     logs: LogsConfigSchema.optional().openapi({
       description: "Enable in-memory logs capture for this blob (optional)",
     }),
@@ -412,6 +427,10 @@ const DecodeResponseSchema = z
         "Auth mode. Structured AuthSpec are returned with every secret redacted (header values).",
     }),
     scopes: z.array(z.unknown()),
+    ipFilters: z.array(z.string()).optional().openapi({
+      description:
+        "CIDR allowlist carried by the blob. Not redacted: an address range is not an authentication secret.",
+    }),
     ttl: z.number(),
     createdAt: z.number(),
     version: z.number(),
@@ -430,6 +449,7 @@ const ShareEncodeBodySchema = z
       .array(ScopeSchema)
       .min(1)
       .openapi({ example: ["GET:/v1/apps/*"] }),
+    ipFilters: z.array(z.string()).optional(),
     ttl: z.number().openapi({ example: 3600 }),
     test: z
       .object({
@@ -461,6 +481,7 @@ const ShareDecodeResponseSchema = z
     target: z.string(),
     auth: ShareAuthSchema,
     scopes: z.array(z.unknown()),
+    ipFilters: z.array(z.string()).optional(),
     ttl: z.number(),
     test: z
       .object({
@@ -781,7 +802,15 @@ export const uiRoutes = new OpenAPIHono({
 
 uiRoutes.get("/", (c) => {
   c.header("Link", LLMS_LINK_HEADER);
-  return c.html(<ConfigPage commitHash={ASSET_VERSION} />);
+  // L'adresse vue est propre au visiteur : un cache intermediaire qui servirait cette page
+  // a un autre lui montrerait l'adresse du premier, et l'inviterait a l'autoriser.
+  c.header("Cache-Control", "private, no-store");
+  return c.html(
+    <ConfigPage
+      commitHash={ASSET_VERSION}
+      seenAddress={describeSeenAddress(resolveRequestIp(c))}
+    />,
+  );
 });
 
 uiRoutes.get(LLMS_TXT_PATH, (c) => {
@@ -827,6 +856,7 @@ uiRoutes.openapi(decodeRoute, async (c) => {
       target: config.target,
       auth: redactAuth(config.auth),
       scopes: config.scopes,
+      ipFilters: config.ipFilters,
       ttl: config.ttl,
       createdAt: config.createdAt,
       version: config.v,
@@ -899,6 +929,16 @@ uiRoutes.openapi(generateRoute, async (c) => {
     return c.json({ error: "scope_limit_exceeded" as const, message: limitError }, 400);
   }
 
+  // Trim sans filtrage : une entree vide est une erreur, pas un silence. L'ignorer ferait
+  // partir un blob avec une ligne de moins que ce que l'auteur a ecrit.
+  const ipFilters = (body.ipFilters ?? []).map((entry) => entry.trim());
+  if (ipFilters.length > 0) {
+    const ipError = validateIpFilters(ipFilters);
+    if (ipError) {
+      return c.json({ error: "invalid_ip_filter" as const, message: ipError }, 400);
+    }
+  }
+
   const requestedAuth = body.auth as Auth;
   if (isAuthSpec(requestedAuth)) {
     const shapeError = validateAuthSpecShape(requestedAuth);
@@ -944,7 +984,8 @@ uiRoutes.openapi(generateRoute, async (c) => {
     ttl: number;
     createdAt: number;
     name?: string;
-    logs?: { enabled: boolean; detailed: boolean };
+    logs?: { enabled: boolean; detailed: boolean; allowAnyOrigin?: boolean };
+    ipFilters?: string[];
   } = {
     // Chaque axe impose un plancher, « v » est le maximum des planchers, jamais une egalite
     // testee contre un seul axe : un blob v5 peut n'avoir qu'une auth string (§19.7).
@@ -953,6 +994,7 @@ uiRoutes.openapi(generateRoute, async (c) => {
       hasStructuredScope ? 3 : 2,
       isAuthSpec(normalized.auth) ? 4 : 2,
       hasQueryFilters ? 5 : 2,
+      ipFilters.length > 0 ? 6 : 2,
     ),
     target: body.target,
     auth: normalized.auth,
@@ -962,8 +1004,15 @@ uiRoutes.openapi(generateRoute, async (c) => {
   };
   if (normalized.token) config.token = normalized.token;
   if (body.name && body.name.trim().length > 0) config.name = body.name.trim();
+  if (ipFilters.length > 0) config.ipFilters = ipFilters;
   if (body.logs && body.logs.enabled === true) {
     config.logs = { enabled: true, detailed: body.logs.detailed === true };
+    // Sans liste d'origines la dispense n'a aucun effet : un champ sans effet n'a pas a
+    // voyager dans un blob plafonne a 4096 caracteres (ADR-0012 D10), meme doctrine que la
+    // suppression du token orphelin.
+    if (body.logs.allowAnyOrigin === true && ipFilters.length > 0) {
+      config.logs.allowAnyOrigin = true;
+    }
   }
 
   const blob = await encryptBlob(config, clientKey, serverSalt);
@@ -974,7 +1023,9 @@ uiRoutes.openapi(generateRoute, async (c) => {
         error: "blob_too_large" as const,
         message: isHeadersSpec(requestedAuth)
           ? "Generated blob exceeds 4KB limit. Auth header values are incompressible: shorten them, then reduce scopes."
-          : "Generated blob exceeds 4KB limit. Reduce scopes.",
+          : ipFilters.length > 0
+            ? "Generated blob exceeds 4KB limit. Reduce scopes, or aggregate IP filters into wider prefixes."
+            : "Generated blob exceeds 4KB limit. Reduce scopes.",
       },
       400,
     );

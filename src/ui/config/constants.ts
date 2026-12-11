@@ -69,3 +69,21 @@ export const ALERT_INFO_CLASS = `${ALERT_BASE_CLASS} border-blue-200 border-l-bl
 export const ALERT_CAUTION_CLASS = `${ALERT_BASE_CLASS} border-amber-200 border-l-amber-500 bg-amber-50 text-amber-800 dark:border-amber-700 dark:border-l-amber-500 dark:bg-amber-900/30 dark:text-amber-300`;
 
 export const ALERT_DANGER_CLASS = `${ALERT_BASE_CLASS} border-red-300 border-l-red-500 bg-red-50 text-red-800 dark:border-red-700 dark:border-l-red-500 dark:bg-red-900/30 dark:text-red-300`;
+
+// Gabarit de bloc, pour un etat de premier plan dont le niveau bascule a l'ecran. Le
+// gabarit ci-dessus est en `p-2 text-xs` et ne se surcharge pas : Tailwind ne fusionne pas
+// deux classes de padding en conflit. Le niveau est porte par `data-severity`, un seul
+// element pour les deux rampes, donc aucune classe orpheline a retirer en JS.
+export const ALERT_BLOCK_CLASS =
+  "flex items-start gap-3 rounded-md border border-l-4 p-3 text-sm " +
+  "data-[severity=caution]:border-amber-200 data-[severity=caution]:border-l-amber-500 " +
+  "data-[severity=caution]:bg-amber-50 data-[severity=caution]:text-amber-900 " +
+  "dark:data-[severity=caution]:border-amber-700 dark:data-[severity=caution]:border-l-amber-500 " +
+  "dark:data-[severity=caution]:bg-amber-900/30 dark:data-[severity=caution]:text-amber-200 " +
+  "data-[severity=danger]:border-red-300 data-[severity=danger]:border-l-red-500 " +
+  "data-[severity=danger]:bg-red-50 data-[severity=danger]:text-red-900 " +
+  "dark:data-[severity=danger]:border-red-700 dark:data-[severity=danger]:border-l-red-500 " +
+  "dark:data-[severity=danger]:bg-red-900/30 dark:data-[severity=danger]:text-red-200";
+
+export const SECONDARY_BTN_CLASS =
+  "inline-flex items-center gap-1.5 rounded-md border border-fgp-500 bg-white px-3 py-1.5 text-sm font-medium text-fgp-700 hover:bg-fgp-50 focus:outline-hidden focus:ring-2 focus:ring-fgp-500 focus:ring-offset-2 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-white dark:bg-gray-800 dark:border-fgp-500 dark:text-fgp-200 dark:hover:bg-gray-700 dark:aria-disabled:hover:bg-gray-800 dark:focus:ring-offset-gray-900";

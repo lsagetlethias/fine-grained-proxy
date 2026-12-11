@@ -263,7 +263,7 @@ test("AC-54.3: un blob v5 a auth structuree est dechiffrable", async () => {
 });
 
 test("AC-54.4: NON-REGRESSION, le controle de version reste exhaustif", async () => {
-  for (const v of [1, 6, 0, "5", undefined]) {
+  for (const v of [1, 7, 0, "5", undefined]) {
     assertEquals(
       await rejected([QUERY_SCOPE], { v } as Partial<BlobConfig>),
       true,

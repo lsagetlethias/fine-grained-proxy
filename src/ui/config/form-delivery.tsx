@@ -9,6 +9,8 @@ import {
   TTL_PRESETS,
 } from "./constants.ts";
 import { AlertTriangleIcon, EyeIcon } from "./icons.tsx";
+import { IpGenerateWarning } from "./form-ip-filters.tsx";
+import type { SeenAddress } from "./ip-seen.ts";
 
 export function TtlSection() {
   return (
@@ -183,9 +185,10 @@ export function ByokSection() {
   );
 }
 
-export function GenerateSection() {
+export function GenerateSection({ seen }: { seen: SeenAddress }) {
   return (
-    <section>
+    <section class="space-y-3">
+      <IpGenerateWarning seen={seen} />
       <button
         type="submit"
         id="btn-generate"

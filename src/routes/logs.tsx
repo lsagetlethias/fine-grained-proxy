@@ -4,6 +4,8 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { type BlobConfig, decryptBlob, isExpired } from "../crypto/blob.ts";
 import { FGP_SOURCE_HEADER, FGP_SOURCE_PROXY } from "../constants.ts";
 import { logsEnabled } from "../logs/config.ts";
+import { resolveRequestIp } from "../net/client-ip.ts";
+import { ipAccessDenial } from "../middleware/ip-filter.ts";
 import { computeBlobId } from "../logs/blob-id.ts";
 import { flushSince, getStreamCount, subscribe } from "../logs/store.ts";
 import type { LogEntry } from "../logs/events.ts";
@@ -28,6 +30,7 @@ const StreamErrorSchema = z
       "blob_invalid",
       "logs_not_enabled",
       "logs_stream_conflict",
+      "ip_forbidden",
       "token_expired",
       "blob_expired",
       "blob_too_large",
@@ -66,7 +69,7 @@ const streamRoute = createRoute({
       content: { "application/json": { schema: StreamErrorSchema } },
     },
     403: {
-      description: "Logs not enabled for this blob",
+      description: "Logs not enabled for this blob, or source address outside its ipFilters",
       content: { "application/json": { schema: StreamErrorSchema } },
     },
     404: {
@@ -177,6 +180,22 @@ logsRoutes.get("/logs/stream", async (c) => {
 
   if (config.logs?.enabled !== true) {
     return jsonStreamError(c, 403, "logs_not_enabled", "Logs not enabled for this blob");
+  }
+
+  // Le blob a deux consommateurs : un filtre qui n'en couvre qu'un laisserait un porteur du
+  // blob et de la cle lire les journaux hors de la liste, corps « detailed » compris,
+  // puisque c'est cette cle qui les dechiffre (ADR-0012 D10).
+  //
+  // La dispense saute la resolution entiere, le refus de l'origine non etablie compris :
+  // refuser une consultation declaree ouverte a toute origine au motif qu'on ignore de
+  // quelle origine elle vient n'aurait aucun sens.
+  //
+  // Avant la detection du conflit de stream et avant le flush du buffer : un seul stream est
+  // autorise par blob, donc un refus place apres laisserait un appelant hors liste occuper
+  // l'emplacement unique et priver l'operateur legitime de ses journaux.
+  if (config.logs.allowAnyOrigin !== true && config.ipFilters && config.ipFilters.length > 0) {
+    const denial = ipAccessDenial(config.ipFilters, resolveRequestIp(c));
+    if (denial) return jsonStreamError(c, 403, "ip_forbidden", denial);
   }
 
   const blobId = await computeBlobId(blobRaw);

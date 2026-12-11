@@ -1,3 +1,5 @@
+import { decideOriginBanner } from "./client/origin-banner.ts";
+
 (function () {
   "use strict";
 
@@ -14,7 +16,9 @@
     path: string;
     status: number;
     durationMs: number;
-    ipPrefix: string;
+    ipPrefix?: string;
+    originReason?: "untrusted_provenance" | "forwarded_insufficient";
+    proxyError?: string;
     queryParamNames?: string[];
     queryParamRepeats?: [string, number][];
     queryParamNamesTruncated?: true;
@@ -70,6 +74,8 @@
   const announceEl = qs<HTMLElement>("logs-announce");
   const networkList = qs<HTMLUListElement>("logs-network-list");
   const networkEmpty = qs<HTMLElement>("logs-network-empty");
+  const originSome = qs<HTMLElement>("logs-origin-some");
+  const originAll = qs<HTMLElement>("logs-origin-all");
   const detailedList = qs<HTMLUListElement>("logs-detailed-list");
   const detailedCount = qs<HTMLElement>("logs-detailed-count");
   const resumeScrollBtn = qs<HTMLButtonElement>("logs-resume-scroll");
@@ -81,6 +87,8 @@
   let derivedKey: CryptoKey | null = null;
   let saltCache: string | null = null;
   let announcePending = 0;
+  let originAnnounced = false;
+  let originAnnouncePending = false;
   let announceTimer: number | undefined;
   let autoScroll = true;
   let detailedEnabledForBlob = false;
@@ -284,18 +292,24 @@
 
   async function handleErrorResponse(response: Response): Promise<void> {
     let code = "unknown";
+    let serverMessage = "";
     try {
       const body = await response.json();
       if (typeof body.error === "string") code = body.error;
+      if (typeof body.message === "string") serverMessage = body.message;
     } catch {
       // no json
     }
 
-    const { message, retryable } = mapError(response.status, code);
+    const { message, retryable } = mapError(response.status, code, serverMessage);
     showError(message, retryable);
   }
 
-  function mapError(status: number, code: string): { message: string; retryable: boolean } {
+  function mapError(
+    status: number,
+    code: string,
+    serverMessage: string,
+  ): { message: string; retryable: boolean } {
     if (status === 400 && code === "invalid_request") {
       return { message: "Paramètre de reconnexion invalide.", retryable: false };
     }
@@ -306,6 +320,31 @@
       return {
         message:
           "Les logs ne sont pas activés pour ce blob. Activez-les dans la configuration avant de réessayer.",
+        retryable: false,
+      };
+    }
+    if (status === 403 && code === "ip_forbidden") {
+      // Les deux cas se distinguent par le message serveur, et le second ne retombe jamais
+      // sur le premier : annoncer « votre adresse n'est pas autorisée » a quelqu'un dont
+      // l'adresse n'a jamais pu etre lue l'enverrait corriger une liste hors de cause.
+      const seen = /^Request from (\S+) is not allowed/.exec(serverMessage);
+      if (seen) {
+        return {
+          message: "Ce n'est pas un problème de clé : votre adresse n'est pas autorisée à lire " +
+            "les journaux de ce blob. L'instance vous voit en tant que " + seen[1] +
+            ". Lisez-les depuis une adresse de la liste du blob, ou générez un nouveau blob " +
+            "avec la case « Lire ces journaux depuis n'importe quelle adresse » cochée dans " +
+            "l'onglet Logs.",
+          retryable: false,
+        };
+      }
+      return {
+        message: "Ce n'est pas un problème de clé : l'instance n'a pas pu établir d'où vous " +
+          "appelez, donc elle refuse de vous servir ces journaux. La cause est dans sa " +
+          "configuration : son opérateur doit régler FGP_TRUSTED_PROXY_HOPS (le déclarer, ou le " +
+          "baisser s'il l'est déjà au-delà du nombre réel de proxys). En attendant, vous pouvez " +
+          "générer un nouveau blob avec la case « Lire ces journaux depuis n'importe quelle " +
+          "adresse » cochée : elle lève ce contrôle pour les journaux.",
         retryable: false,
       };
     }
@@ -430,10 +469,60 @@
     announcePending = 0;
   }
 
+  // Le decompte se refait a chaque ajout et a chaque eviction du ring buffer : il porte sur
+  // ce que la liste affiche, pas sur ce que le flux a envoye depuis la connexion.
+  function syncOriginBanner(): void {
+    const unresolved = networkList.querySelectorAll<HTMLElement>("li[data-origin-reason]");
+    const decision = decideOriginBanner(
+      Array.from(unresolved, (li) => li.dataset.originReason),
+      networkList.childElementCount,
+    );
+
+    if (decision.variant === "none") {
+      originSome.hidden = true;
+      originAll.hidden = true;
+      return;
+    }
+
+    const all = decision.variant === "all";
+    originSome.hidden = all;
+    originAll.hidden = !all;
+    // Un seul des deux niveaux est visible, et dans celui-la un seul des deux textes.
+    for (const banner of [originSome, originAll]) {
+      for (const el of banner.querySelectorAll<HTMLElement>("[data-origin-cause]")) {
+        el.hidden = el.dataset.originCause !== decision.cause;
+      }
+      for (const el of banner.querySelectorAll<HTMLElement>("[data-origin-other]")) {
+        el.hidden = decision.other === 0;
+      }
+      setCount(banner, "[data-count-unresolved]", decision.unresolved);
+      setCount(banner, "[data-count-total]", decision.total);
+      setCount(banner, "[data-count-other]", decision.other);
+    }
+
+    // Une seule fois par connexion de flux, et par la file d'annonces existante : une
+    // ecriture directe dans la region live serait recouverte par l'annonce de la requete qui
+    // vient de l'emettre.
+    if (!originAnnounced) {
+      originAnnounced = true;
+      originAnnouncePending = true;
+    }
+  }
+
+  function setCount(root: HTMLElement, selector: string, value: number): void {
+    for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+      el.textContent = String(value);
+    }
+  }
+
   function clearLists(): void {
     networkList.replaceChildren();
     networkList.hidden = true;
     networkEmpty.hidden = false;
+    originSome.hidden = true;
+    originAll.hidden = true;
+    originAnnounced = false;
+    originAnnouncePending = false;
     detailedList.replaceChildren();
     detailedCount.textContent = "0";
   }
@@ -499,11 +588,38 @@
     durEl.className = "text-gray-500 dark:text-gray-400";
     durEl.textContent = entry.durationMs + "ms";
     const ipEl = document.createElement("span");
-    ipEl.className = "text-gray-400 dark:text-gray-500 font-mono";
-    ipEl.textContent = entry.ipPrefix;
+    if (entry.ipPrefix === undefined) {
+      // Sans font-mono : ce n'est pas une adresse. L'italique distingue le cas sans que la
+      // couleur porte seule l'information, et le gris 500 tient le contraste de 4,5:1 que
+      // le gris 400 d'une adresse n'atteint pas.
+      ipEl.className = "text-gray-500 italic dark:text-gray-400";
+      ipEl.textContent = "origine non résolue";
+    } else {
+      // Meme gris que la mention d'origine non resolue : l'adresse est la donnee principale
+      // de cette colonne, elle ne peut pas etre moins lisible que le texte qui la remplace
+      // quand elle manque. La distinction se fait par la forme, mono contre italique.
+      ipEl.className = "text-gray-500 dark:text-gray-400 font-mono";
+      ipEl.textContent = entry.ipPrefix;
+    }
     row2.append(statusEl, durEl, ipEl);
 
     li.append(row1, row2);
+
+    // Le refus d'origine se lit dans le journal de l'operateur : c'est le signal qu'un blob
+    // circule hors de son perimetre, et le libelle dit de quel cote est la correction pour
+    // qu'il ne soit pas lu comme un refus de l'API cible.
+    const denial = originDenialLabel(entry);
+    if (denial !== null) {
+      const row = document.createElement("div");
+      // Neutre et non ambre : le badge de statut porte deja la couleur, et repeter une
+      // alerte sur chaque ligne refait le mur d'avertissements que le design ecarte.
+      row.className = "mt-1 text-xs pl-20 text-gray-600 dark:text-gray-300";
+      row.textContent = denial;
+      li.append(row);
+    }
+    // Sans cause, l'entree garde sa cellule mais ne compte dans aucune banniere : aucune
+    // correction ne lui correspond, et la banniere ne prescrit que ce qu'elle sait.
+    if (entry.originReason !== undefined) li.dataset.originReason = entry.originReason;
 
     // Un nom de parametre est une chaine entierement controlee par l'appelant, qui traverse le
     // serveur jusqu'ici : textContent, jamais innerHTML. Les valeurs, elles, ne sont jamais
@@ -535,6 +651,7 @@
     while (networkList.childElementCount > MAX_NETWORK_ITEMS) {
       networkList.lastElementChild?.remove();
     }
+    syncOriginBanner();
 
     if (autoScroll) networkList.scrollTop = 0;
   }
@@ -590,6 +707,22 @@
     detailedCount.textContent = String(detailedList.childElementCount);
   }
 
+  function originDenialLabel(entry: NetworkEntry): string | null {
+    if (entry.proxyError !== "ip_forbidden") return null;
+    if (entry.ipPrefix !== undefined) return "Refusé : origine hors liste";
+    // Aucun des deux ne prescrit : la banniere porte la correction et sa nuance, le libelle
+    // ne dit que ce qui a ete constate sur la requete.
+    if (entry.originReason === "untrusted_provenance") {
+      return "Refusé : origine non résolue, en-tête de provenance reçu";
+    }
+    if (entry.originReason === "forwarded_insufficient") {
+      return "Refusé : origine non résolue, X-Forwarded-For à vérifier";
+    }
+    // Sans cause, le libelle s'arrete a ce qui est su : aucune des deux corrections ne lui
+    // correspond, et en nommer une serait envoyer l'operateur regler ce qui n'est pas en jeu.
+    return "Refusé : origine non résolue";
+  }
+
   function prettyJson(plain: string): string {
     try {
       return JSON.stringify(JSON.parse(plain), null, 2);
@@ -627,8 +760,13 @@
       const n = announcePending;
       announcePending = 0;
       announceTimer = undefined;
-      if (n === 1) announceEl.textContent = "Nouvelle requête";
-      else if (n > 1) announceEl.textContent = n + " nouvelles requêtes";
+      const origin = originAnnouncePending
+        ? " Certaines entrées n'ont pas d'origine. Voir l'explication au-dessus de la liste."
+        : "";
+      originAnnouncePending = false;
+      if (n === 1) announceEl.textContent = "Nouvelle requête." + origin;
+      else if (n > 1) announceEl.textContent = n + " nouvelles requêtes." + origin;
+      else if (origin !== "") announceEl.textContent = origin.trim();
     }, ANNOUNCE_INTERVAL_MS) as unknown as number;
   }
 

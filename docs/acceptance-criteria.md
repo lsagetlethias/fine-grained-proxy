@@ -5,6 +5,8 @@
 **Ref specs** : `docs/specs.md` v5.0
 **Ref review** : `docs/review/challenge-v4-byok-llms.md` (challenge v4), `docs/review/challenge-query-filters-v5.md` (challenge v5), `docs/review/ac-coverage-v5.md` (matrice)
 
+**Lot v6 (filtrage IP)** : les series **AC-60 a AC-68** ont ete redigees le 2026-12-09 contre `docs/adr/0012-filtrage-ip-du-blob.md` (normatif), `docs/specs.md` §20, `docs/limits.md` §13 et `docs/design/ip-filtering-ui.md`, **plus deux decisions du lead qui l'emportent sur ces documents** : pas de route `GET /api/client-ip`, et extension du controle a `/logs/stream` avec dispense par `logs.allowAnyOrigin`. Aucun de ces criteres n'est implemente en test a ce jour, `ipFilters` n'existant pas encore dans `src/`. Les criteres marques BLOQUANT, TROU ou ARBITRAGE attendent une decision et leur test n'est pas ecrit : voir `docs/review/challenge-ip-filtering-v6.md`.
+
 **Etat du registre** : les series AC-1 a AC-59 sont toutes redigees ici. Les series **AC-43 a AC-50** ont ete backfillees le 2026-09-04, le lot de securite (ADR-0009 et ADR-0010) ayant ete livre sans criteres ecrits. Elles sont reconstituees **depuis les ADR et `docs/specs.md` §18**, jamais depuis les tests : rediger d'apres l'implementation produit des criteres qui decrivent le code au lieu de le contraindre. Les ecarts entre ces criteres et les tests existants, dans les deux sens, sont dans `docs/review/ac-coverage-v5.md`. Les series **AC-58 et AC-59** ont ete redigees le 2026-09-14 depuis les tests `tests/testi/env-denied.test.ts`, `tests/testu/env-registry.test.ts`, `tests/testu/env-read.test.ts`, `tests/testi/egress-failure-classes.test.ts` et `tests/testi/openapi-internal-error.test.ts`, qui portaient deja les noms AC-58.x et AC-59.x sans qu'aucun critere ecrit n'existe encore ici. Contrairement a AC-43 a AC-50, elles decrivent un comportement deja verifie par un test, pas seulement l'implementation.
 
 ---
@@ -967,11 +969,15 @@
 
 ## AC-19 : Capture network
 
-### AC-19.1 Schema strict network entry
+### AC-19.1 Schema strict network entry (amende au lot v6)
 
 **Given** `FGP_LOGS_ENABLED=1` et `logs.enabled: true`
 **When** une requete proxy est capturee
-**Then** l'entry network publiee contient exactement les champs `{type: "network", ts, method, path, status, durationMs, ipPrefix}` et aucun autre champ
+**Then** l'entry network publiee porte les six champs **obligatoires** `{type: "network", ts, method, path, status, durationMs}`, et aucun champ en dehors de cette liste et de la liste fermee des champs **optionnels** : `ipPrefix`, `originReason`, `proxyError`, `queryParamNames`, `queryParamRepeats`, `queryParamNamesTruncated`.
+
+**Pourquoi l'amendement.** L'enonce d'origine disait « exactement les champs {...} dont `ipPrefix`, et aucun autre ». Il etait vrai a sa redaction et ne l'est plus : `queryParamNames` l'a contredit en v5, et le lot v6 y ajoute trois changements, `ipPrefix` devenu optionnel plus `originReason` et `proxyError`. Un enonce qui ferme la liste des champs presents sur un cas particulier ne decrit pas un schema, il decrit une fixture. La forme amendee ferme ce qui doit l'etre, la liste des champs **possibles**, et laisse varier ce qui depend de la requete.
+
+**Ce que le test d'origine ne couvre pas**, et c'en est la demonstration : il enumere les cles d'une entree dont tous les champs optionnels sont absents, donc il est reste vert pendant que trois champs entraient dans le schema. Le verrou de la liste fermee est AC-61.11
 
 ### AC-19.2 Target upstream absent des entries network
 
@@ -3038,31 +3044,33 @@ C'est la classe qui porte la vraie decision. La promesse de FGP est que **l'appe
 **When** le forward a lieu
 **Then** ces en-tetes sont retires malgre tout. L'ordre est : strip des en-tetes de l'appelant, puis pose des en-tetes d'auth du blob, puis strip transport final. Inverser les deux premieres passes supprimerait l'`Authorization` legitime issu du blob
 
-### AC-45.11 `FGP_TRUSTED_PROXY_HOPS` a 0 : `X-Forwarded-For` est ignore
+### AC-45.11 OBSOLETE, remplace par AC-60.1 a AC-60.5
 
-**Given** la variable absente ou a `0`, et une requete portant un `X-Forwarded-For` forge
-**When** l'IP cliente est resolue pour les logs
-**Then** l'IP retenue vient de l'adresse du pair, jamais de l'en-tete.
+Enonce d'origine : « la variable absente ou a `0`, une requete portant un `X-Forwarded-For` forge, l'IP retenue vient de l'adresse du pair, jamais de l'en-tete ».
 
-Le defaut a `0` degrade la precision des logs derriere un routeur mal declare, et c'est le bon arbitrage : **une IP fausse dans un journal est pire qu'une IP absente**, parce qu'elle sera lue comme une preuve
+**Faux depuis l'ADR-0012 D4.** A zero saut declare, la **presence** d'un en-tete de provenance n'est plus ignoree : elle invalide l'adresse du pair et ne donne plus aucune resolution. L'arbitrage d'origine (« une IP fausse dans un journal est pire qu'une IP absente ») est conserve et etendu, c'est sa conclusion operationnelle qui change.
 
-### AC-45.12 `FGP_TRUSTED_PROXY_HOPS` a n : la n-ieme en partant de la droite
+### AC-45.12 OBSOLETE, remplace par AC-60.6 a AC-60.8
 
-**Given** la variable a `1` et un `X-Forwarded-For` portant plusieurs adresses
-**When** l'IP cliente est resolue
-**Then** l'adresse retenue est la premiere en partant de la **droite**, jamais la premiere en partant de la gauche. La partie gauche de la liste est ecrite par l'appelant, la partie droite par l'infrastructure
+Enonce d'origine : la n-ieme adresse de `X-Forwarded-For` en partant de la droite. **Toujours vrai**, repris a l'identique par AC-60.6 et AC-60.7, et conserve ici pour ne pas decaler la numerotation de la serie.
 
-### AC-45.13 Une liste trop courte pour le nombre de sauts declare retombe sur l'adresse du pair
+### AC-45.13 OBSOLETE, et **il etait faux avant meme le lot v6**
 
-**Given** la variable a `1` et un `X-Forwarded-For` ne portant qu'une seule adresse, forgee par l'appelant
-**When** l'IP cliente est resolue
-**Then** l'adresse du pair est retenue. Sans ce repli, declarer un saut suffirait a faire confiance a une valeur entierement fournie par l'appelant
+Enonce d'origine : « la variable a `1` et un `X-Forwarded-For` ne portant qu'une seule adresse, forgee par l'appelant, l'adresse du pair est retenue ».
 
-### AC-45.14 L'IP stockee reste tronquee
+**Ce comportement n'a jamais existe dans le code.** Avec un saut declare et une liste d'un seul element, l'index calcule vaut zero, qui est valide : l'implementation a toujours retenu cette unique entree, et c'est le comportement correct, la liste etant juste assez longue pour un saut. Le critere decrivait un repli que personne n'avait ecrit.
 
-**Given** n'importe laquelle des configurations ci-dessus
+**Pourquoi la contradiction a survecu a deux lots.** Le test qui pretendait le couvrir, dans `tests/testu/logs-ip.test.ts`, s'intitulait `AC-45.10` (un critere qui parle d'autre chose, le strip transport) et son assertion, `1.2.3.4`, contredisait son propre intitule, « retombe sur remoteAddr ». Un critere faux et un test mal numerote dont l'intitule mentait : aucun des deux ne pouvait reveler l'autre. C'est l'argument concret pour la regle de nommage, un test porte le numero du critere qu'il verifie, sans quoi la couverture n'est plus verifiable.
+
+Remplace par AC-60.8 (liste juste assez longue, entree retenue) et AC-60.9 (liste trop courte, aucune resolution).
+
+### AC-45.14 Modifie : l'IP stockee reste tronquee, **quand elle est stockee**
+
+**Given** une origine etablie, sous n'importe laquelle des configurations ci-dessus
 **When** une entry de log est ecrite
-**Then** l'IP y figure tronquee en /24 pour IPv4 ou /48 pour IPv6, jamais en clair
+**Then** l'IP y figure tronquee en /24 pour IPv4 ou /48 pour IPv6, jamais en clair.
+
+La troncature est inchangee. Ce qui change est le cas de l'origine non etablie, ou le champ est desormais absent au lieu de porter la troncature d'un repli : voir AC-61.1 a AC-61.7
 
 ---
 
@@ -4215,6 +4223,950 @@ Ref : meme panne de production. Trois endroits captaient un `catch` nu autour d'
 
 ---
 
+## AC-60 : Resolution de l'adresse source, doctrine de confiance (v6)
+
+Ref : `docs/adr/0012-filtrage-ip-du-blob.md` D4 et D6, `docs/specs.md` §20.3. Le durcissement porte sur une **seule** implementation, partagee par le filtre IP et par la capture des journaux. Les criteres ci-dessous sont ecrits sur le comportement observable (« une adresse est resolue » ou « aucune adresse n'est resolue ») et non sur la forme de retour de la fonction, qui change necessairement puisque l'ancienne signature `string` ne sait pas dire l'absence autrement que par la chaine vide, valeur qu'un en-tete present mais vide produit aussi.
+
+**Vocabulaire.** « Aucune adresse resolue » signifie : le filtre IP refuse la requete en `ip_forbidden` du second message (AC-65.3), et la capture des journaux emet une entree dont `ipPrefix` est la chaine vide (AC-61.2). Ce n'est pas une exception.
+
+### AC-60.1 Zero saut declare, aucun en-tete de provenance : l'adresse du pair fait foi
+
+**Given** `FGP_TRUSTED_PROXY_HOPS` absente ou a `0`, et une requete qui ne porte ni `X-Forwarded-For` ni `X-Real-IP`
+**When** l'adresse source est resolue
+**Then** l'adresse retenue est celle du pair. C'est le cas FGP auto-heberge en direct, le plus simple de la feature, et il doit le rester
+
+### AC-60.2 Zero saut declare, `X-Forwarded-For` present : aucune adresse resolue
+
+**Given** `FGP_TRUSTED_PROXY_HOPS` a `0` et une requete portant `X-Forwarded-For: 203.0.113.7`
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue. L'adresse du pair n'est **pas** retenue en repli : soit un proxy non declare est devant l'instance et le pair est ce proxy, soit l'appelant se maquille, et l'instance ne sait pas laquelle des deux
+
+### AC-60.3 Zero saut declare, `X-Real-IP` present seul : aucune adresse resolue
+
+**Given** `FGP_TRUSTED_PROXY_HOPS` a `0` et une requete portant `X-Real-IP: 203.0.113.7` sans `X-Forwarded-For`
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue. Les deux en-tetes ont le meme poids a zero saut : leur **presence** suffit a invalider l'adresse du pair
+
+### AC-60.4 Zero saut declare, en-tete present mais vide : aucune adresse resolue
+
+**Given** `FGP_TRUSTED_PROXY_HOPS` a `0` et une requete portant `X-Forwarded-For:` avec une valeur vide
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue. `docs/specs.md` §20.3 dit « meme vide » : un en-tete present vaut presence, et une implementation qui teste la verite de la valeur plutot que la presence de l'en-tete confond ce cas avec AC-60.1 et retombe sur le pair
+
+### AC-60.5 Zero saut declare, les deux en-tetes presents : aucune adresse resolue
+
+**Given** `FGP_TRUSTED_PROXY_HOPS` a `0` et une requete portant `X-Forwarded-For` et `X-Real-IP`
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue
+
+### AC-60.6 Un saut declare, liste de deux entrees : la premiere en partant de la droite
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et `X-Forwarded-For: 1.2.3.4, 203.0.113.7`
+**When** l'adresse source est resolue
+**Then** l'adresse retenue est `203.0.113.7`, jamais `1.2.3.4`. La partie gauche est ecrite par l'appelant, la droite par l'infrastructure
+
+### AC-60.7 Deux sauts declares, liste de trois entrees : la deuxieme en partant de la droite
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=2` et `X-Forwarded-For: 1.2.3.4, 203.0.113.7, 198.51.100.9`
+**When** l'adresse source est resolue
+**Then** l'adresse retenue est `203.0.113.7`
+
+### AC-60.8 Un saut declare, liste d'un seul element : cet element est retenu
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et `X-Forwarded-For: 203.0.113.7`
+**When** l'adresse source est resolue
+**Then** l'adresse retenue est `203.0.113.7`. La liste est **juste assez longue** pour un saut : ce n'est pas un cas limite de refus. Le test actuel AC-45.10 nomme ce cas « retombe sur remoteAddr », ce que son assertion contredit deja ; son intitule est corrige par AC-61.8
+
+### AC-60.9 Deux sauts declares, liste d'un seul element : aucune adresse resolue
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=2` et `X-Forwarded-For: 203.0.113.7`
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue. La liste est plus courte que le nombre de sauts declares, donc la n-ieme entree de droite n'existe pas, et aucun repli n'est permis
+
+### AC-60.10 Sauts declares, `X-Forwarded-For` absent : aucune adresse resolue, pas de repli sur le pair
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et une requete sans `X-Forwarded-For`
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue. C'est le point de rupture avec l'implementation livree, qui retombait sur l'adresse du pair
+
+### AC-60.11 Sauts declares, `X-Real-IP` seul : jamais consulte
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1`, aucun `X-Forwarded-For`, et `X-Real-IP: 203.0.113.7`
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue, et `203.0.113.7` n'est **jamais** retenue. Des que des sauts sont declares, `X-Real-IP` sort du modele : il est ecrit par l'appelant tant qu'un proxy ne le reecrit pas
+
+### AC-60.12 Sauts declares, `X-Forwarded-For` present mais vide : aucune adresse resolue
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et `X-Forwarded-For:` vide
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue, et `X-Real-IP` n'est pas consulte meme s'il est present. L'implementation livree traitait la valeur vide comme un en-tete absent et basculait sur `X-Real-IP`
+
+### AC-60.13 Sauts declares, liste reduite a des separateurs : aucune adresse resolue
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et `X-Forwarded-For: ", ,"`
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue. Apres nettoyage la liste est vide, donc plus courte que le nombre de sauts
+
+### AC-60.14 Espaces et virgules surnumeraires : l'index compte sur la liste nettoyee
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et `X-Forwarded-For: "  1.2.3.4 ,, 203.0.113.7  ,"`
+**When** l'adresse source est resolue
+**Then** l'adresse retenue est `203.0.113.7`, sans espace de bordure. Les entrees sont trimees et les entrees vides retirees **avant** le calcul de l'index, sinon une virgule finale posee par un proxy decale la lecture d'un cran et retient l'entree ecrite par l'appelant
+
+### AC-60.15 En-tete `X-Forwarded-For` repete : les valeurs forment une seule liste
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et deux en-tetes `X-Forwarded-For: 1.2.3.4` puis `X-Forwarded-For: 203.0.113.7`
+**When** l'adresse source est resolue
+**Then** l'adresse retenue est `203.0.113.7`. La lecture passe par l'agregation de l'API `Headers` (valeurs jointes par `, `), jamais par un acces a une occurrence unique : prendre la premiere occurrence ferait retenir une valeur de la partie gauche
+
+### AC-60.16 Sauts declares, entree retenue qui n'est pas une adresse IP : aucune adresse resolue
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et `X-Forwarded-For: 1.2.3.4, not-an-ip`
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue. L'entree retenue est validee comme adresse IP, et une valeur libre ne fait pas glisser la lecture vers l'entree voisine : glisser reviendrait a laisser l'appelant choisir l'index en inserant une entree invalide
+
+### AC-60.17 TRANCHE : le port accole est ignore, parce qu'un proxy reel en ecrit
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et successivement `X-Forwarded-For: 203.0.113.7:48512`, `X-Forwarded-For: [2001:db8::1]:48512`, `X-Forwarded-For: [2001:db8::1]` et `X-Forwarded-For: [::ffff:203.0.113.7]:443`
+**When** l'adresse source est resolue
+**Then** les quatre resolvent, respectivement `203.0.113.7`, `2001:db8::1`, `2001:db8::1` et `203.0.113.7`. Le port ne fait pas partie de l'identite de l'origine.
+
+**Deux dialectes, et c'est la decision.** Une adresse **lue sur la requete** passe par le dialecte tolerant, qui ignore le port et accepte les crochets, parce qu'il lit ce qu'une infrastructure ecrit. Une entree de **la liste du blob** passe par le dialecte strict, qui refuse port et crochets, parce qu'il lit ce qu'un humain saisit. Refuser le port cote source cassait en silence un deploiement derriere un tel proxy, avec pour symptome un refus inexplicable ; l'accepter cote liste n'aurait aucun sens, un prefixe n'a pas de port. La tolerance s'arrete la, l'identifiant de zone reste refuse des deux cotes (AC-62.5)
+
+### AC-60.21 Un port malforme ne resout pas, et ne fait pas glisser la lecture
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et successivement `X-Forwarded-For: 203.0.113.7:`, `X-Forwarded-For: 203.0.113.7:abc` et `X-Forwarded-For: [2001:db8::1`
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue. La tolerance porte sur une forme nommee, pas sur tout ce qui ressemble a une adresse suivie de bruit, sans quoi le dialecte tolerant deviendrait un analyseur permissif sur une valeur que l'appelant ecrit
+
+### AC-60.18 `FGP_TRUSTED_PROXY_HOPS` non entiere ou negative : retombe a zero saut
+
+**Given** `FGP_TRUSTED_PROXY_HOPS` a `-1`, `1.5`, `abc` ou la chaine vide
+**When** l'adresse source est resolue
+**Then** la resolution se comporte comme a zero saut declare, en particulier le refus d'AC-60.2 des qu'un en-tete de provenance est present. Une valeur illisible ne vaut jamais opt-in
+
+### AC-60.19 Adresse du pair indisponible, zero saut, aucun en-tete : aucune adresse resolue
+
+**Given** `FGP_TRUSTED_PROXY_HOPS` a `0`, aucune adresse de pair lisible (hors d'un serveur Node, `getConnInfo` leve), et aucun en-tete de provenance
+**When** l'adresse source est resolue
+**Then** aucune adresse n'est resolue. Le cas AC-60.1 n'autorise pas une chaine vide a franchir le filtre, et un filtre qui comparerait la chaine vide a ses prefixes doit la refuser avant comparaison
+
+### AC-60.20 Une seule implementation pour le filtre et pour les journaux
+
+**Given** le code source de `src/logs/ip.ts`, de la verification de filtre IP et de la capture des journaux
+**When** les chemins de resolution sont inspectes
+**Then** le filtre et la capture appellent la **meme** fonction de resolution. Deux resolutions divergentes produiraient un filtre et un journal designant deux adresses differentes pour une meme requete, donc un refus impossible a diagnostiquer (ADR-0012 D6). Le filtre n'applique **pas** `truncateIp`
+
+---
+
+## AC-61 : Regression de la resolution sur la feature `/logs` (deja livree)
+
+Ref : ADR-0012 D6, qui assume le changement de comportement. Ces criteres fixent **ce que les journaux perdent** et verifient que la perte est propre. Ils sont des criteres de regression sur une feature livree, pas des criteres de feature neuve.
+
+### AC-61.1 Instance derriere un proxy non declare : `ipPrefix` devient vide
+
+**Given** `FGP_LOGS_ENABLED=1`, `logs.enabled: true`, `FGP_TRUSTED_PROXY_HOPS` non positionnee, et une requete proxy portant `X-Forwarded-For: 203.0.113.7` depuis un pair `10.0.3.14`
+**When** l'entree network est emise
+**Then** `ipPrefix` vaut la chaine vide. Avant le durcissement il valait `10.0.3.0/24`, le /24 du routeur, identique pour tous les appelants. C'est la regression assumee : une IP absente vaut mieux qu'une IP fausse qui sera lue comme une preuve
+
+### AC-61.2 Une adresse non resolue ne fait pas perdre l'entree de journal
+
+**Given** le scenario d'AC-61.1
+**When** l'entree network est emise
+**Then** l'entree est bien publiee dans le ring buffer, avec tous ses autres champs renseignes. L'absence d'adresse degrade un champ, elle ne supprime pas l'observabilite de la requete
+
+### AC-61.3 ARBITRAGE PO : `ipPrefix` devient un champ optionnel omis, et AC-19.1 doit suivre
+
+**Given** une entree network emise avec une adresse non resolue
+**When** ses cles sont enumerees
+**Then** le champ `ipPrefix` est **absent** de l'entree, et non present avec une chaine vide. Un champ absent dit « origine non etablie » sans ambigu, la ou la chaine vide se confond avec le retour de `truncateIp` sur une adresse invalide. C'est aussi le patron deja retenu dans ce produit pour `queryParamNames`, absent quand la requete n'a pas de query.
+
+**Consequence a arbitrer par le PO** : c'est une rupture du schema SSE, au meme titre que l'ajout de `queryParamNames` en v5, qui avait ete explicitement porte a son arbitrage. **AC-19.1 devient faux en l'etat** : il enonce que l'entree contient « exactement » huit champs dont `ipPrefix`, et doit etre amende pour marquer `ipPrefix` comme optionnel. Le test `tests/testu/logs-capture.test.ts` qui asserte la liste triee des cles continue de passer, parce que sa fixture fournit une adresse : l'ecart ne serait pas detecte par la suite existante, il doit donc etre corrige dans le critere.
+
+**Note du testeur** : ce critere a d'abord ete redige dans l'autre sens, affirmant que le champ restait une chaine. L'argument etait mauvais, puisqu'il faisait reposer la distinction « non etablie » sur une valeur deja utilisee pour autre chose. La forme retenue par le dev est la bonne, et le critere est corrige pour cette raison, pas parce que le code la porte
+
+### AC-61.4 Sauts declares et liste assez longue : `ipPrefix` inchange
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et `X-Forwarded-For: 1.2.3.4, 203.0.113.42`
+**When** l'entree network est emise
+**Then** `ipPrefix` vaut `203.0.113.0/24`, identique a l'implementation livree. Le cas nominal derriere un proxy correctement declare ne regresse pas
+
+### AC-61.5 Sauts declares et liste trop courte : `ipPrefix` vide la ou il valait le /24 du pair
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=2` et `X-Forwarded-For: 203.0.113.42` depuis un pair `198.51.100.7`
+**When** l'entree network est emise
+**Then** `ipPrefix` vaut la chaine vide, et non `198.51.100.0/24`
+
+### AC-61.6 Sauts declares et `X-Real-IP` seul : `ipPrefix` vide
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1`, aucun `X-Forwarded-For`, et `X-Real-IP: 203.0.113.42`
+**When** l'entree network est emise
+**Then** `ipPrefix` vaut la chaine vide, et non `203.0.113.0/24`. Les journaux cessent de consigner une adresse que l'appelant a pu ecrire
+
+### AC-61.7 Zero saut et aucun en-tete : `ipPrefix` inchange
+
+**Given** `FGP_TRUSTED_PROXY_HOPS` absente et une requete sans en-tete de provenance depuis `203.0.113.42`
+**When** l'entree network est emise
+**Then** `ipPrefix` vaut `203.0.113.0/24`, identique a l'implementation livree
+
+### AC-61.8 AC-45.10 est reecrit, pas assoupli
+
+**Given** le test existant `tests/testu/logs-ip.test.ts`, intitule `AC-45.10: a 1 saut avec une liste d'un seul element forge, retombe sur remoteAddr`
+**When** le durcissement est en place
+**Then** sa seconde assertion (`X-Forwarded-For` vide a un saut rend l'adresse du pair) est **fausse** et doit rendre l'absence de resolution, et son intitule doit cesser d'annoncer un repli que le code ne fait plus. AC-45.10 est remplace par AC-60.8 et AC-60.12, qui separent le cas « liste juste assez longue » du cas « en-tete vide ». La correction se fait par reecriture du critere, jamais par suppression de l'assertion
+
+### AC-61.9 TROU DE DESIGN : l'interface `/logs` ne distingue pas une adresse absente d'une cellule vide
+
+**Given** une entree network dont `ipPrefix` est la chaine vide, affichee dans la page `/logs`
+**When** l'operateur consulte la colonne d'adresse
+**Then** la cellule doit dire que l'adresse n'a pas pu etre etablie, pas rester vide. `src/ui/logs-client.ts` affecte aujourd'hui `entry.ipPrefix` directement au contenu textuel, donc le durcissement produit une colonne vide sans explication, sur le cas de deploiement le plus courant (instance derriere un routeur non declare). Le copy revient au PO et la forme au designer : aucun des deux n'a ete saisi de ce point, qui n'est ni dans l'ADR ni dans la spec de design
+
+### AC-61.11 VERROU : la liste des champs possibles de l'entree network est fermee
+
+**Given** l'ensemble des entrees network produites par la capture, sur les combinaisons d'origine etablie ou non, de cause presente ou non, de reponse du proxy ou de l'amont, et de query presente ou non
+**When** l'union de leurs cles est calculee
+**Then** elle est contenue dans `{type, ts, method, path, status, durationMs, ipPrefix, originReason, proxyError, queryParamNames, queryParamRepeats, queryParamNamesTruncated}`, et les six premieres sont presentes dans tous les cas.
+
+C'est le verrou que l'ancien AC-19.1 ne posait pas : il enumerait les cles d'une entree dont tous les optionnels sont absents, donc il est reste vert pendant que trois champs entraient dans le schema de fil. Un critere qui ferme une liste doit la fermer sur l'union des cas, pas sur un cas
+
+### AC-61.12 La cause de l'origine manquante a deux valeurs, et seulement deux
+
+**Given** les quatre causes internes que la resolution distingue
+**When** une entree network est emise pour chacune
+**Then** le champ `originReason` ne prend que `untrusted_provenance` ou `forwarded_insufficient`. La cause « adresse retenue invalide » se replie sur la seconde, et le cas « aucun pair lisible » **n'emet aucune cause**.
+
+**Pourquoi deux et pas quatre.** Le champ ne sert qu'a choisir entre deux corrections opposees : declarer les sauts, ou les baisser. Les nuances internes de la resolution n'ont rien a faire dans un format de fil, et un texte unique aurait prescrit a l'operateur qui a sur-declare d'augmenter encore
+
+### AC-61.13 Le cas sans pair lisible n'emet aucune cause, deliberement
+
+**Given** une resolution ou aucun en-tete de provenance n'a ete recu et ou l'adresse du pair est illisible
+**When** l'entree network est emise
+**Then** `ipPrefix` est absent **et** `originReason` est absent. Ranger ce cas du cote « sauts non declares » aurait prescrit a l'operateur de declarer des sauts qui ne changeraient rien, puisque aucun en-tete n'a ete recu. Quand on ne sait pas quoi prescrire, on ne prescrit rien.
+
+**Consequence a tenir** : une telle entree garde sa cellule d'origine dans l'interface mais ne compte dans aucune banniere, ce qui rend la variante « toutes les entrees » mecaniquement inatteignable des qu'il en existe une. C'est assume, voir AC-61.15
+
+### AC-61.14 `proxyError` distingue un refus de FGP d'un refus de l'API cible
+
+**Given** un blob avec `logs.enabled: true`, et deux requetes : l'une refusee par le filtre d'origine en `403 ip_forbidden`, l'autre forwardee vers un amont qui repond lui-meme `403` avec un corps `{"error": "forbidden_by_upstream"}`
+**When** les deux entrees network sont emises
+**Then** la premiere porte `proxyError: "ip_forbidden"` et la seconde **ne porte pas** `proxyError`. Sans ce champ, les deux entrees etaient deux `403` indistinguables, et le journal laissait croire a un refus de l'amont la ou FGP avait decide. C'est ce que `X-FGP-Source` fait pour la reponse HTTP depuis l'ADR-0006.
+
+Le champ n'est **pas** une union fermee de codes : la liste des codes du proxy vit dans `docs/specs.md` et dans `/llms.txt`, une troisieme copie serait une liste de plus a tenir a jour
+
+### AC-61.15 RECETTE : une entree sans cause laisse la banniere en niveau info, pas en caution
+
+**Given** une liste de journaux affichant une entree sans cause et plusieurs entrees portant toutes la meme cause, le total depassant le seuil de la variante « toutes les entrees »
+**When** la banniere d'origine est synchronisee
+**Then** la variante de niveau **info** est affichee et celle de niveau **caution** reste masquee, parce que le decompte des entrees sans origine ne peut plus egaler le total.
+
+**Ce critere fixe un choix, il ne decrit pas un defaut a corriger.** Le comportement sous-alerte : une configuration entierement cassee peut n'etre signalee qu'en info si une seule entree sans cause traine dans le tampon. L'alternative, exclure ces entrees du total, ferait mentir le titre de la variante « toutes les entrees », qui affirmerait couvrir un total dont on a retire des lignes. Entre sous-alerter et affirmer faux, le designer a choisi de sous-alerter, et quelqu'un corrigera ce comportement un jour en croyant reparer un defaut si ce critere n'existe pas.
+
+**Non testable automatiquement en l'etat**, et c'est a remonter : la decision vit dans `syncOriginBanner` de `src/ui/logs-client.ts`, qui interroge le DOM pour compter et pour decider. Le projet a deja le precedent de l'extraction en fonction pure, `build-scopes.ts` et `restore-filters.ts` portant une logique testable hors DOM pour exactement cette raison. Tant que la decision n'est pas extraite, ce critere est une recette manuelle, et une recette ne protege pas contre la correction bien intentionnee qu'il est cense empecher
+
+### AC-61.16 La cellule d'origine dit l'absence au lieu de rester vide
+
+**Given** une entree network sans `ipPrefix`, affichee dans la liste des journaux
+**When** la cellule d'origine est lue
+**Then** elle porte un texte qui dit que l'origine n'a pas ete resolue, et ce texte n'est pas rendu dans la fonte des adresses. L'absence est lisible : une cellule vide aurait ete lue comme un defaut de la feature journaux, pas comme une variable d'environnement a positionner. C'est le trou de design AC-61.9, traite
+
+### AC-61.10 La troncature reste cantonnee aux journaux
+
+**Given** un blob avec `ipFilters: ["203.0.113.42/32"]` et un appelant resolu a `203.0.113.42`
+**When** le filtre est evalue
+**Then** l'appelant est autorise. Le filtre compare l'adresse complete : une reutilisation de `truncateIp` par mimetisme imposerait une granularite de /24 que l'auteur n'a pas demandee et rendrait inexprimable l'autorisation d'une adresse unique (ADR-0012 D6)
+
+---
+
+## AC-62 : Formes d'adresses et comparaison de prefixes (v6)
+
+Ref : `docs/specs.md` §20.4. La comparaison porte sur les bits de l'adresse, jamais sur sa forme textuelle.
+
+### AC-62.1 IPv4 mappee presentee par le pair contre un prefixe v4
+
+**Given** un blob avec `ipFilters: ["203.0.113.0/24"]`, zero saut declare, aucun en-tete, et un pair qui se presente comme `::ffff:203.0.113.7`
+**When** le filtre est evalue
+**Then** l'appelant est autorise. Le meme pair se presente sous l'une ou l'autre forme selon la pile d'ecoute, et une comparaison de chaines refuserait la moitie des cas sans raison lisible (ADR-0012 D2)
+
+### AC-62.2 IPv4 mappee portee par `X-Forwarded-For` contre un prefixe v4
+
+**Given** le meme blob, `FGP_TRUSTED_PROXY_HOPS=1` et `X-Forwarded-For: ::ffff:203.0.113.7`
+**When** le filtre est evalue
+**Then** l'appelant est autorise. La normalisation s'applique a l'adresse retenue quelle que soit sa provenance, pas seulement a l'adresse du pair
+
+### AC-62.3 Ecritures IPv6 equivalentes de la meme adresse
+
+**Given** un blob avec `ipFilters: ["2001:db8:abcd::/48"]`
+**When** le filtre est evalue pour les adresses `2001:db8:abcd:0:0:0:0:1`, `2001:0db8:abcd::1` et `2001:db8:abcd::1`
+**Then** les trois sont autorisees. Il s'agit de la meme valeur, la compression et les zeros de tete ne changent rien
+
+### AC-62.4 Majuscules dans une adresse IPv6
+
+**Given** un blob avec `ipFilters: ["2001:db8::/32"]` et un appelant resolu a `2001:DB8::1`
+**When** le filtre est evalue
+**Then** l'appelant est autorise
+
+### AC-62.5 TRANCHE : l'identifiant de zone est refuse des deux cotes
+
+**Given** un blob avec `ipFilters: ["fe80::/10"]` et une adresse source `fe80::1%eth0`
+**When** le filtre est evalue
+**Then** aucune adresse n'est resolue, donc l'appelant est refuse. La zone est refusee par le dialecte source **et** par le dialecte de liste : aucun proxy n'en ecrit, et la liste ne peut de toute facon pas en exprimer une. C'est l'unique point ou les deux dialectes d'AC-60.17 coincident sur un refus.
+
+Retirer la zone aurait confondu deux hotes distincts sur deux liens distincts, `fe80::1%eth0` et `fe80::1%eth1`, soit un fail-open ; la refuser ne coute rien, une adresse link-local n'etant pas une origine d'appel distant
+
+### AC-62.6 TRANCHE : adresse source entre crochets acceptee, entree de liste entre crochets refusee
+
+**Given** un blob avec `ipFilters: ["2001:db8::/32"]` et une adresse source `[2001:db8::1]`, puis un second blob dont une entree de liste est `[2001:db8::]/32`
+**When** le filtre est evalue dans le premier cas, et la liste validee dans le second
+**Then** le premier appelant est autorise, et le second blob est refuse comme malforme. Les crochets sont une forme de presentation acceptee la ou une infrastructure ecrit, refusee la ou un humain saisit : c'est la meme separation de dialectes qu'AC-60.17, et elle rend inutile de trancher dans l'abstrait.
+
+**Note du testeur** : ce critere affirmait l'autorisation sans distinguer les deux cotes, par analogie avec `truncateIp` qui retire les crochets. L'analogie etait fausse, `truncateIp` ne recevant plus de valeur brute apres ce lot. La separation en deux dialectes repond mieux que chacune des deux branches que j'avais opposees
+
+### AC-62.7 Appelant IPv4 contre une liste uniquement IPv6
+
+**Given** un blob avec `ipFilters: ["2001:db8::/32"]` et un appelant resolu a `203.0.113.7`
+**When** le filtre est evalue
+**Then** l'appelant est refuse. Une famille absente de la liste n'autorise rien
+
+### AC-62.8 Appelant IPv6 contre une liste uniquement IPv4
+
+**Given** un blob avec `ipFilters: ["203.0.113.0/24"]` et un appelant resolu a `2001:db8::1`
+**When** le filtre est evalue
+**Then** l'appelant est refuse. Un operateur qui liste ses plages v4 ferme de fait son blob aux appels v6, et le copy de l'interface doit le dire
+
+### AC-62.9 Plusieurs prefixes, un seul suffit
+
+**Given** un blob avec `ipFilters: ["198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"]` et un appelant resolu a `203.0.113.7`
+**When** le filtre est evalue
+**Then** l'appelant est autorise. Les entrees sont en OU
+
+### AC-62.10 Bornes de la plage incluses
+
+**Given** un blob avec `ipFilters: ["203.0.113.0/24"]`
+**When** le filtre est evalue pour `203.0.113.0` puis pour `203.0.113.255`
+**Then** les deux sont autorisees. La premiere et la derniere adresse de la plage en font partie
+
+### AC-62.11 Adresse immediatement hors plage
+
+**Given** un blob avec `ipFilters: ["203.0.113.0/24"]`
+**When** le filtre est evalue pour `203.0.112.255` puis pour `203.0.114.0`
+**Then** les deux sont refusees
+
+### AC-62.12 Prefixe de longueur non multiple de huit
+
+**Given** un blob avec `ipFilters: ["203.0.112.0/22"]`
+**When** le filtre est evalue pour `203.0.115.200` puis pour `203.0.116.1`
+**Then** la premiere est autorisee et la seconde refusee. La comparaison porte sur les bits, et une implementation qui comparerait des octets entiers ou des prefixes textuels se trompe sur ce cas
+
+### AC-62.13 Pas de correspondance par prefixe textuel
+
+**Given** un blob avec `ipFilters: ["1.2.3.0/24"]`
+**When** le filtre est evalue pour `1.2.30.1`
+**Then** l'appelant est refuse. `1.2.3` est un prefixe de chaine de `1.2.30.1` et n'est pas un prefixe d'adresse
+
+### AC-62.14 Adresses de traduction non depliees
+
+**Given** un blob avec `ipFilters: ["203.0.113.0/24"]` et un appelant resolu a `64:ff9b::203.0.113.7` (NAT64)
+**When** le filtre est evalue
+**Then** l'appelant est refuse. L'adresse est comparee telle quelle, comme une IPv6 : seule la forme IPv4 mappee est normalisee, pas les prefixes de traduction (specs §20.4). Un operateur dont les appels arrivent par NAT64 doit lister le prefixe v6
+
+### AC-62.15 Hote unique en `/32` et en `/128`
+
+**Given** un blob avec `ipFilters: ["203.0.113.7/32", "2001:db8::1/128"]`
+**When** le filtre est evalue pour `203.0.113.7`, `203.0.113.8`, `2001:db8::1` et `2001:db8::2`
+**Then** la premiere et la troisieme sont autorisees, la deuxieme et la quatrieme refusees
+
+### AC-62.16 Aucune resolution DNS dans la comparaison
+
+**Given** un blob avec `ipFilters` non vide et un resolveur DNS instrumente
+**When** le filtre est evalue, autorise ou refuse
+**Then** aucune resolution DNS n'a lieu. C'est la raison d'etre de l'exclusion du hostname (ADR-0012 D2) : une resolution dans le chemin chaud, et un intervalle entre la resolution et la decision dans un controle d'acces
+
+---
+
+### AC-62.17 Une entree invalide de la liste n'autorise jamais
+
+**Given** une liste dont une entree est hors dialecte, parvenue la par un blob forge hors ligne
+**When** une adresse est comparee a cette liste
+**Then** l'entree invalide est sautee et n'autorise rien, y compris quand elle ressemble a un joker comme `0.0.0.0/0`. La liste est validee au dechiffrement, mais la comparaison ne lui fait pas confiance pour autant : deux remparts, parce que le salt est public
+
+## AC-63 : Validation des `ipFilters`, generation et dechiffrement (v6)
+
+Ref : `docs/specs.md` §20.2, `docs/limits.md` §13. Chaque regle vit en **double** : a la generation pour un message actionnable, au dechiffrement pour refuser un blob forge. Le salt etant public, seul le second protege.
+
+### AC-63.1 Seize entrees acceptees
+
+**Given** une requete `POST /api/generate` avec seize prefixes valides et distincts
+**When** la generation est demandee
+**Then** elle reussit, et le blob porte les seize entrees
+
+### AC-63.2 Dix-septieme entree refusee a la generation avec un message actionnable
+
+**Given** une requete `POST /api/generate` avec dix-sept prefixes valides
+**When** la generation est demandee
+**Then** la reponse est `400 invalid_ip_filter` et le message nomme le plafond et le nombre recu, sur la forme `Maximum 16 IP filters, got 17` (`docs/limits.md` §13.1)
+
+### AC-63.3 Dix-septieme entree refusee au dechiffrement
+
+**Given** un blob forge hors ligne portant dix-sept prefixes valides, chiffre avec une cle client correcte
+**When** une requete proxy est presentee avec ce blob
+**Then** le blob est refuse. Le plafond ne vit pas qu'au formulaire
+
+### AC-63.4 Entree de plus de soixante-quatre caracteres refusee
+
+**Given** une entree de soixante-cinq caracteres, par exemple un prefixe IPv6 valide suivi de remplissage
+**When** elle est soumise a la generation, puis portee par un blob forge
+**Then** elle est refusee dans les deux cas. La plus longue forme valide fait quarante-trois caracteres, le plafond refuse le texte libre sans gener une ecriture legitime (`docs/limits.md` §13.2)
+
+### AC-63.5 Bits d'hote non nuls refuses, avec la forme corrigee dans le message
+
+**Given** l'entree `203.0.113.7/24`
+**When** elle est soumise a la generation
+**Then** elle est refusee et le message propose `203.0.113.0/24`. Normaliser en silence autoriserait plus que ce que l'auteur a ecrit, et l'entree est presque toujours une faute de saisie
+
+### AC-63.6 Bits d'hote non nuls refuses au dechiffrement
+
+**Given** un blob forge portant `203.0.113.7/24`
+**When** une requete proxy est presentee avec ce blob
+**Then** le blob est refuse, sans message detaille
+
+### AC-63.7 Prefixe `/0` refuse
+
+**Given** les entrees `0.0.0.0/0` et `::/0`
+**When** elles sont soumises a la generation, puis portees par un blob forge
+**Then** elles sont refusees dans les deux cas. Un `/0` equivaut a aucune contrainte sur sa famille, donc a un filtre qui a l'air de contraindre sans le faire
+
+### AC-63.8 Prefixe IPv6 mappe IPv4 refuse
+
+**Given** l'entree `::ffff:203.0.113.0/120`
+**When** elle est soumise a la generation, puis portee par un blob forge
+**Then** elle est refusee dans les deux cas. La normalisation de l'adresse source rend cette ecriture inutile, l'auteur ecrit le prefixe IPv4
+
+### AC-63.9 Doublon exact refuse
+
+**Given** la liste `["203.0.113.0/24", "203.0.113.0/24"]`
+**When** elle est soumise a la generation, puis portee par un blob forge
+**Then** elle est refusee dans les deux cas
+
+### AC-63.10 TRANCHE : le doublon se detecte sur la forme canonique
+
+**Given** les listes `["2001:db8::/32", "2001:0db8:0000::/32"]` puis `["2001:DB8::/32", "2001:db8::/32"]`, chacune portant deux ecritures du meme prefixe
+**When** elles sont soumises a la generation, puis portees par un blob forge
+**Then** les deux sont refusees comme doublon dans les deux cas, et le message nomme la position de la premiere occurrence. Deux ecritures du meme prefixe ne restreignent pas davantage : les laisser passer consommait deux places sur seize et affichait a l'auteur une liste qui compte double
+
+### AC-63.21 Aucune detection de recouvrement entre prefixes
+
+**Given** la liste `["203.0.113.0/24", "203.0.113.0/25"]`, ou le second prefixe est entierement contenu dans le premier
+**When** elle est soumise a la generation
+**Then** elle est **acceptee**. Le recouvrement n'est pas un doublon : il consomme une place pour rien, mais le detecter demanderait de comparer chaque paire et de decider laquelle retirer, alors qu'aucune des deux ne change le verdict. La canonisation d'AC-63.10 porte sur l'egalite, pas sur l'inclusion, et c'est deliberement ou elle s'arrete
+
+### AC-63.11 Adresse nue refusee
+
+**Given** les entrees `203.0.113.7` et `2001:db8::1`, sans longueur de prefixe
+**When** elles sont soumises a la generation, puis portees par un blob forge
+**Then** elles sont refusees dans les deux cas, et le message de generation indique la longueur a ajouter (`/32` en v4, `/128` en v6). Le blob ne porte jamais d'adresse nue, c'est l'interface qui propose la forme complete
+
+### AC-63.12 Hostname refuse
+
+**Given** les entrees `runner.example.com`, `runner.example.com/32` et `*.example.com`
+**When** elles sont soumises a la generation, puis portees par un blob forge
+**Then** elles sont refusees dans les deux cas. Aucune de ces entrees ne declenche de resolution DNS, ni a la validation ni a la comparaison
+
+### AC-63.13 Identifiant de zone refuse dans une entree
+
+**Given** l'entree `fe80::1%eth0/64`
+**When** elle est soumise a la generation, puis portee par un blob forge
+**Then** elle est refusee dans les deux cas (specs §20.2)
+
+### AC-63.14 Longueur de prefixe hors bornes refusee
+
+**Given** les entrees `203.0.113.0/33`, `203.0.113.0/-1`, `2001:db8::/129` et `203.0.113.0/abc`
+**When** elles sont soumises a la generation, puis portees par un blob forge
+**Then** elles sont refusees dans les deux cas. Les bornes sont 1 a 32 en IPv4 et 1 a 128 en IPv6, le zero etant exclu par AC-63.7
+
+### AC-63.15 `ipFilters` qui n'est pas un tableau refuse au dechiffrement
+
+**Given** un blob forge portant `ipFilters: "203.0.113.0/24"`, une chaine et non un tableau
+**When** une requete proxy est presentee avec ce blob
+**Then** le blob est refuse comme malforme. Un controle qui lirait la longueur sans verifier le type trouve une longueur sur une chaine, et selon la suite il refuse tout le trafic ou leve une exception rendue en `500 internal_error` : dans les deux cas le diagnostic est faux
+
+### AC-63.16 Entree non chaine refusee au dechiffrement
+
+**Given** un blob forge portant `ipFilters: [42]` ou `ipFilters: [{"cidr": "203.0.113.0/24"}]`
+**When** une requete proxy est presentee avec ce blob
+**Then** le blob est refuse comme malforme
+
+### AC-63.17 Tableau vide : aucune contrainte, aucun plancher de version
+
+**Given** un blob `v: 2` portant `ipFilters: []`
+**When** une requete proxy est presentee depuis n'importe quelle adresse
+**Then** le blob est accepte et aucun controle d'origine n'est applique. Un tableau vide n'est pas une capacite utilisee (specs §20.1, meme regle que `queryFilters: []`)
+
+### AC-63.18 Tableau vide omis a la serialisation
+
+**Given** une requete `POST /api/generate` avec `ipFilters: []`
+**When** le blob est construit
+**Then** le champ `ipFilters` est absent de la configuration serialisee, et `v` ne vaut pas `6`. Serialiser un tableau vide bumperait le blob pour une contrainte nulle et le rendrait illisible par un proxy anterieur
+
+### AC-63.19 Le schema de `POST /api/generate` connait `ipFilters` et refuse une cle inconnue
+
+**Given** une requete `POST /api/generate` portant `ipFilters` valide, puis une seconde portant `ipFilter` au singulier
+**When** les deux sont soumises
+**Then** la premiere est acceptee et la seconde refusee en `400`. Les schemas de `src/routes/ui.tsx` sont en `strict()` : sans ajout explicite du champ, une liste legitime serait refusee, et une faute de frappe ne doit pas etre strippee en silence (meme regle que AC-53.15)
+
+### AC-63.20 PARITE : le plafond est le meme a la generation et au dechiffrement
+
+**Given** la constante de plafond lue par la validation de generation et celle lue par la validation de blob
+**When** elles sont comparees
+**Then** elles sont egales, et derivees d'une source unique ou verifiees l'une contre l'autre par le test. Un plafond durci d'un seul cote laisse un blob forge passer, ou refuse un blob que l'interface vient de produire
+
+---
+
+### AC-63.22 Une entree vide est une erreur, pas un silence
+
+**Given** une liste comportant une ligne vide ou faite d'espaces
+**When** elle est validee
+**Then** elle est refusee. L'ignorer ferait partir un blob avec une ligne de moins que ce que son auteur a ecrit, sans rien lui dire
+
+### AC-63.23 Les zeros de tete d'une adresse IPv4 sont refuses des deux cotes
+
+**Given** l'entree `010.0.0.1/32` cote liste, et l'adresse `010.0.0.1` cote requete
+**When** chacune est analysee
+**Then** les deux sont refusees. `010` vaut 8 pour les piles qui lisent l'octal et 10 pour les autres : une adresse n'a qu'une ecriture acceptee, sinon la liste et la requete peuvent diverger sur la meme valeur
+
+## AC-64 : Plancher de version v6 et regle du maximum par axe
+
+Ref : ADR-0012 D3, `docs/specs.md` §20.1 et §6.1. La version n'est pas une echelle, c'est un plancher par axe dont on retient le maximum. Jamais une egalite.
+
+### AC-64.1 Des `ipFilters` non vides imposent `v: 6`
+
+**Given** une requete `POST /api/generate` avec un prefixe valide, des scopes string et une auth string
+**When** le blob est construit
+**Then** `v` vaut `6`
+
+### AC-64.2 Un blob `v: 5` portant des `ipFilters` est refuse
+
+**Given** un blob forge `v: 5` portant `ipFilters: ["203.0.113.0/24"]`
+**When** une requete proxy est presentee avec ce blob
+**Then** le blob est refuse comme malforme. L'accepter reviendrait a ignorer la contrainte en silence, exactement le fail-open que le bump de version ferme
+
+### AC-64.3 Un blob `v: 2`, `v: 3` ou `v: 4` portant des `ipFilters` est refuse
+
+**Given** trois blobs forges en `v: 2`, `v: 3` et `v: 4`, chacun portant `ipFilters: ["203.0.113.0/24"]`
+**When** ils sont presentes
+**Then** les trois sont refuses
+
+### AC-64.4 Un blob combinant `ipFilters` et `queryFilters` en `v: 6` est accepte
+
+**Given** un blob `v: 6` portant a la fois `ipFilters: ["203.0.113.0/24"]` et un `ScopeEntry` avec `queryFilters` non vides
+**When** une requete proxy conforme est presentee depuis une adresse autorisee
+**Then** le blob est dechiffre et les deux axes sont appliques. C'est le critere qui prouve que la regle du maximum tient : une regle ecrite en `v === 5` pour l'axe query rendrait ce blob indechiffrable, avec pour symptome un `401` qui envoie verifier une cle innocente
+
+### AC-64.5 Un blob combinant `ipFilters` et une `auth` structuree en `v: 6` est accepte
+
+**Given** un blob `v: 6` portant `ipFilters` non vides et un `AuthSpec` structure de type `headers`
+**When** une requete proxy conforme est presentee depuis une adresse autorisee
+**Then** le blob est dechiffre et les deux axes sont appliques. La regle de l'axe auth s'exprime en `v < 4`, pas en `v === 4`
+
+### AC-64.6 Un blob combinant les trois axes v4, v5 et v6 est accepte en `v: 6`
+
+**Given** une requete `POST /api/generate` avec une auth structuree, un `ScopeEntry` portant des `queryFilters`, et des `ipFilters`
+**When** le blob est construit puis dechiffre
+**Then** `v` vaut `6`, et les trois axes sont appliques. `v` est le maximum des planchers, et non le plancher du dernier axe ajoute
+
+### AC-64.7 Un `v` sur-declare reste accepte
+
+**Given** un blob `v: 6` sans `ipFilters`, portant seulement des `queryFilters`, puis un blob `v: 6` sans aucun axe au-dela de la v2
+**When** ils sont presentes
+**Then** les deux sont acceptes. Le plancher est un minimum : un `v` superieur au plancher exige ne se refuse pas, sous peine de reintroduire l'egalite que la regle interdit
+
+### AC-64.8 Un `v` inconnu reste refuse
+
+**Given** un blob forge `v: 7`, puis un blob `v: 1`
+**When** ils sont presentes
+**Then** les deux sont refuses comme malformes. L'ouverture a la v6 ne doit pas se faire par une comparaison `v >= 2` qui accepterait toute version future et rendrait indetectable un axe que ce code ne connait pas
+
+### AC-64.9 Un blob v5 existant sans `ipFilters` se comporte a l'identique
+
+**Given** un blob `v: 5` deja genere, sans champ `ipFilters`
+**When** une requete proxy est presentee depuis n'importe quelle adresse, y compris avec des en-tetes de provenance a zero saut declare
+**Then** la requete est traitee exactement comme avant le lot v6 : aucun controle d'origine, aucun refus `ip_forbidden`. La retrocompatibilite est totale, et le durcissement de la resolution n'atteint pas un blob qui ne porte pas de filtre
+
+### AC-64.10 Un proxy anterieur refuse un blob v6
+
+**Given** la liste des versions acceptees par la validation de blob avant le lot v6
+**When** un blob `v: 6` y est presente
+**Then** il est refuse. Un blob qui porte une contrainte est refuse par une instance trop ancienne pour la comprendre, au lieu d'y etre accepte sans sa contrainte (ADR-0012, consequences)
+
+---
+
+## AC-65 : Placement dans le flux proxy et contrat d'erreur (v6)
+
+Ref : ADR-0012 D7, `docs/specs.md` §20.5 et §8.4. Le controle est **apres** la verification du TTL, **avant** la validation du mode d'auth, **avant** la lecture bornee du corps et **avant** la verification des scopes. Il reste **avant** la classification de destination et l'obtention des credentials, qui sont deja apres les scopes.
+
+### AC-65.1 Forme de la reponse de refus
+
+**Given** un blob avec `ipFilters: ["198.51.100.0/24"]` et un appelant resolu a `203.0.113.7`
+**When** une requete proxy est presentee
+**Then** la reponse est `403` avec le corps `{"error": "ip_forbidden", "message": ...}` et l'en-tete `X-FGP-Source: proxy`
+
+### AC-65.2 Message du cas « adresse etablie, hors liste »
+
+**Given** le scenario d'AC-65.1
+**When** la reponse est lue
+**Then** le message est `Request from 203.0.113.7 is not allowed`. Il donne l'adresse vue par le proxy, qui est la seule information dont l'appelant derriere un NAT a besoin pour la transmettre a l'auteur du blob
+
+### AC-65.3 Message du cas « adresse non etablie »
+
+**Given** un blob avec `ipFilters` non vides, zero saut declare, et une requete portant `X-Forwarded-For: 203.0.113.7` depuis un pair connu
+**When** la reponse est lue
+**Then** le message commence par `Request source address could not be established`. La raison est dite en classe, sans detailler la configuration de l'instance
+
+### AC-65.4 Le contenu de la liste n'apparait jamais dans la reponse
+
+**Given** un blob avec `ipFilters: ["198.51.100.0/24", "2001:db8::/32"]` et un appelant refuse
+**When** la reponse complete est inspectee, corps et en-tetes
+**Then** aucune des deux chaines de prefixe n'y figure, ni le nombre d'entrees, ni aucun fragment permettant de les deviner. La liste est une partie de la configuration du blob et ne se divulgue pas
+
+### AC-65.5 RETENU : un pair prive n'est jamais joint au message, et le type l'interdit
+
+**Given** un blob avec `ipFilters` non vides, zero saut declare, une requete portant `X-Forwarded-For`, et successivement un pair `10.0.3.14`, `192.168.1.4`, `127.0.0.1`, `::1` puis `198.51.100.7`
+**When** la reponse de refus est lue
+**Then** les quatre premiers cas rendent `Request source address could not be established` sans suffixe, et le cinquieme y ajoute ` (peer 198.51.100.7)`. Aucune des quatre adresses non publiques n'apparait dans la reponse, corps et en-tetes confondus.
+
+**La garantie est portee par le type, pas par la discipline de l'appelant.** La resolution ne construit un `publicPeer` que lorsque la classification sans DNS le declare public, et le cas non resolu ne porte aucun autre champ d'adresse : un appelant ne peut donc pas divulguer un pair prive meme en essayant. Compter sur chaque point d'appel pour filtrer aurait suffi une fois, puis raté au deuxieme.
+
+### AC-65.17 La classification du pair ne coute rien a une requete autorisee
+
+**Given** un blob avec `ipFilters` contenant l'adresse de l'appelant
+**When** la requete est autorisee
+**Then** aucune classification d'adresse de pair n'a lieu. Le chemin qui aboutit n'a pas besoin du pair, et le faire payer a une requete legitime inverserait le sens de l'optimisation : le suffixe de diagnostic ne sert que l'echec
+
+### AC-65.6 Le controle est apres la verification du TTL
+
+**Given** un blob expire portant `ipFilters` qui ne contiennent pas l'adresse de l'appelant
+**When** une requete proxy est presentee
+**Then** la reponse est `410 token_expired`, pas `403 ip_forbidden`
+
+### AC-65.7 Le controle est avant la validation du mode d'auth
+
+**Given** un blob portant un mode d'auth inconnu (`auth: "oauth2"`) et des `ipFilters` qui ne contiennent pas l'adresse de l'appelant
+**When** une requete proxy est presentee
+**Then** la reponse est `403 ip_forbidden`, pas `400 invalid_auth_mode`. Un appelant hors liste n'apprend rien de la configuration d'authentification du blob
+
+### AC-65.8 Le controle est avant la lecture bornee du corps : aucune bufferisation
+
+**Given** un blob portant des `ipFilters` qui ne contiennent pas l'adresse de l'appelant, un `ScopeEntry` avec des `bodyFilters` (donc un blob qui reclame le corps), et une requete `POST` de 600 Ko en `application/json`
+**When** la requete est presentee
+**Then** la reponse est `403 ip_forbidden`, et jamais `413 payload_too_large`. Un appelant hors liste ne fait pas bufferiser 512 Ko : le refus precede la lecture, ce que le choix du code de reponse suffit a prouver puisque le plafond de corps serait atteint si la lecture avait lieu
+
+### AC-65.9 Le controle est avant la verification des scopes : rien n'est appris de la configuration
+
+**Given** un blob portant des `ipFilters` qui ne contiennent pas l'adresse de l'appelant et des scopes qui n'autorisent que `GET:/v1/apps`
+**When** une requete `DELETE /v1/apps/prod` est presentee, hors scope, puis une requete `GET /v1/apps`, dans le scope
+**Then** les deux recoivent `403 ip_forbidden` avec le meme message. Un appelant hors liste ne peut pas distinguer une requete autorisee d'une requete refusee par les scopes, donc n'apprend rien des scopes du blob
+
+### AC-65.10 Un appelant hors liste ne declenche aucune resolution DNS
+
+**Given** un blob portant des `ipFilters` qui excluent l'appelant, une cible publique, et un resolveur DNS instrumente
+**When** la requete est refusee
+**Then** aucune resolution DNS n'a eu lieu. La classification de destination est apres les scopes, donc apres le filtre
+
+### AC-65.11 Un appelant hors liste ne declenche aucun appel sortant
+
+**Given** un blob en mode `scalingo-exchange` portant des `ipFilters` qui excluent l'appelant, et un point de sortie instrumente
+**When** la requete est refusee
+**Then** aucun appel sortant n'a eu lieu, ni echange de token, ni obtention de token d'addon, ni forward
+
+### AC-65.12 Un appelant dans la liste et hors scope recoit `scope_denied`
+
+**Given** un blob portant des `ipFilters` qui contiennent l'adresse de l'appelant et des scopes qui refusent la requete
+**When** la requete est presentee
+**Then** la reponse est `403 scope_denied`. Le filtre passe la main, il ne masque pas les refus suivants
+
+### AC-65.13 `ipFilters` absent : aucun controle, aucun cout
+
+**Given** un blob sans champ `ipFilters` et une requete portant `X-Forwarded-For` arbitraire a zero saut declare
+**When** la requete est presentee
+**Then** elle est traitee normalement et n'est jamais refusee en `ip_forbidden`. Un en-tete de provenance sur un blob sans filtre ne refuse rien : le durcissement de la resolution n'a d'effet d'autorisation que sur un blob qui porte une liste
+
+### AC-65.14 RETENU : le refus `ip_forbidden` est journalise
+
+**Given** `FGP_LOGS_ENABLED=1`, un blob avec `logs.enabled: true` et des `ipFilters` qui excluent l'appelant
+**When** la requete est refusee
+**Then** une entree network est publiee, de statut `403` et de `proxyError: "ip_forbidden"`. Le calcul de l'activation des journaux a remonte avant le controle d'origine, ce qui ne coute aucune lecture de corps ni aucun appel reseau. Sans cela, le refus d'origine aurait ete le seul refus du produit invisible a l'operateur, et c'est celui qu'il a le plus besoin de voir : une requete refusee pour son origine signale un blob qui circule hors de son perimetre
+
+### AC-65.15 La reponse de refus porte les en-tetes de securite FGP
+
+**Given** un refus `403 ip_forbidden` sur la route proxy, en mode URL puis en mode header
+**When** les en-tetes de la reponse sont inspectes
+**Then** ils portent l'integralite de `FGP_SECURITY_HEADERS`, comme toute erreur generee par FGP et discriminee par `X-FGP-Source: proxy` (AC-41)
+
+### AC-65.16 `ip_forbidden` est documente la ou vit le contrat de la route proxy
+
+**Given** la route proxy, absente de l'OpenAPI puisque son contrat depend entierement du blob
+**When** `docs/specs.md` et `/llms.txt` sont inspectes
+**Then** les deux nomment `403 ip_forbidden` dans la liste des codes d'erreur de la route proxy. C'est le seul endroit ou ce code est declare pour cette route
+
+---
+
+### AC-65.18 Une origine non etablie est refusee quelle que soit la liste
+
+**Given** une origine non etablie, pour chacune des quatre causes internes, face a une liste tres permissive
+**When** la decision d'acces est prise
+**Then** elle refuse, avec le message de la classe « non etablie ». Sans origine il n'y a rien a comparer, et le doute se tranche par le refus, jamais par la permissivite de la liste
+
+## AC-66 : Extension du controle a `/logs/stream` et drapeau `allowAnyOrigin`
+
+Ref : decision du lead du 2026-12-09, qui l'emporte sur `docs/specs.md` §20.5, lequel ecrit encore que le controle « ne porte ni sur `/api/*` ni sur `/logs/stream` ». Le champ est `allowAnyOrigin?: boolean` dans l'objet `logs` du blob. **Le sens de l'absence est le point central : l'absence retombe du cote ferme.**
+
+### AC-66.1 Liste sans drapeau : le stream respecte la liste
+
+**Given** `FGP_LOGS_ENABLED=1`, un blob avec `logs: { enabled: true, detailed: false }`, `ipFilters: ["198.51.100.0/24"]`, et un appelant resolu a `203.0.113.7`
+**When** `GET /logs/stream` est appele avec le blob et la bonne cle
+**Then** la reponse est `403 ip_forbidden`, et aucun flux SSE n'est ouvert. Detenir le blob et la cle ne suffit plus a lire les journaux depuis n'importe ou
+
+### AC-66.2 Liste et drapeau a `true` : toute origine est acceptee
+
+**Given** le meme blob avec `logs: { enabled: true, detailed: false, allowAnyOrigin: true }`
+**When** `GET /logs/stream` est appele depuis `203.0.113.7`, hors liste
+**Then** le flux SSE est ouvert en `200`. La dispense est explicite et porte uniquement sur le stream
+
+### AC-66.3 Drapeau absent : ferme
+
+**Given** un blob avec `ipFilters` non vides et `logs: { enabled: true, detailed: false }`, sans champ `allowAnyOrigin`
+**When** `GET /logs/stream` est appele depuis une adresse hors liste
+**Then** la reponse est `403 ip_forbidden`. L'absence du champ n'est pas une dispense
+
+### AC-66.4 Drapeau a `false` : ferme
+
+**Given** le meme blob avec `allowAnyOrigin: false`
+**When** `GET /logs/stream` est appele depuis une adresse hors liste
+**Then** la reponse est `403 ip_forbidden`
+
+### AC-66.5 Drapeau non booleen : ferme, sans coercition
+
+**Given** des blobs forges portant successivement `allowAnyOrigin: "true"`, `allowAnyOrigin: "false"`, `allowAnyOrigin: 1` et `allowAnyOrigin: {}`
+**When** `GET /logs/stream` est appele depuis une adresse hors liste
+**Then** les quatre recoivent `403 ip_forbidden`. La lecture est une comparaison stricte a `true`, jamais un test de veracite : `"false"` et `{}` sont vrais en JavaScript, et une lecture par veracite ouvrirait le stream sur une valeur qui dit le contraire
+
+### AC-66.14 La dispense saute la resolution entiere, refus de l'origine non etablie compris
+
+**Given** un blob avec `ipFilters` non vides et `logs: { enabled: true, detailed: false, allowAnyOrigin: true }`, et une requete dont l'origine ne peut pas etre etablie (zero saut declare et un `X-Forwarded-For` present)
+**When** `GET /logs/stream` est appele
+**Then** le flux est ouvert en `200`. La dispense ne se contente pas de sauter la comparaison aux prefixes, elle saute la resolution : refuser une consultation declaree ouverte a toute origine au motif qu'on ignore de quelle origine elle vient n'aurait aucun sens.
+
+C'est le seul endroit du lot ou une origine non etablie n'entraine pas de refus, et c'est une consequence directe du nom du champ, qui dit « toute origine » et non « toute adresse de la liste »
+
+### AC-66.15 Le drapeau n'est pas serialise quand la liste est vide
+
+**Given** une requete `POST /api/generate` avec `logs: { enabled: true, detailed: false, allowAnyOrigin: true }` et `ipFilters` absent ou vide
+**When** le blob est construit puis dechiffre
+**Then** le champ `allowAnyOrigin` est **absent** de la configuration serialisee. Il dispenserait d'un controle qui n'a pas lieu, et le blob est plafonne a 4096 caracteres : un champ sans effet n'y occupe pas de place. Meme doctrine que la suppression du token orphelin et que l'omission de `queryFilters: []`
+
+### AC-66.16 Le nom du champ a une valeur sure par omission
+
+**Given** le champ `allowAnyOrigin`, nomme par ce qu'il ouvre
+**When** un generateur tiers construit un blob sans connaitre ce champ
+**Then** le stream respecte `ipFilters`, parce que l'absence vaut `false` et que `false` est la valeur fermee. Un champ nomme en sens inverse, par exemple `ipFiltered`, aurait eu `true` pour valeur sure : un generateur qui l'omet aurait ouvert le stream en silence. C'est un critere sur le choix du nom, pas seulement sur sa lecture
+
+### AC-66.6 Drapeau present sans liste : aucun effet
+
+**Given** un blob sans `ipFilters`, ou avec `ipFilters: []`, et `logs: { enabled: true, detailed: false, allowAnyOrigin: true }`
+**When** `GET /logs/stream` est appele depuis n'importe quelle adresse
+**Then** le flux est ouvert en `200`, comme il l'etait sans le champ. Le drapeau est accepte et sans effet, puisqu'il dispense d'un controle qui n'a pas lieu. Observation du testeur : cette combinaison est presque toujours une erreur d'auteur, l'interface devrait l'avertir a la generation plutot que de laisser croire qu'un choix a ete fait sur une liste qui n'existe pas
+
+### AC-66.7 Un blob anterieur ne change pas de comportement
+
+**Given** un blob `v: 2` a `v: 5` deja genere, avec `logs: { enabled: true, detailed: true }` et sans `ipFilters`
+**When** `GET /logs/stream` est appele depuis n'importe quelle adresse, y compris avec des en-tetes de provenance a zero saut declare
+**Then** le flux est ouvert en `200`, exactement comme avant le lot v6. L'extension du controle au stream ne touche aucun blob existant
+
+### AC-66.8 RETENU : `ip_forbidden` est dans l'enum OpenAPI de `/logs/stream`
+
+**Given** le schema `StreamErrorSchema` de `src/routes/logs.tsx`, dont le champ `error` est une union fermee `z.enum([...])`, et la route `/logs/stream`, qui est **documentee** dans l'OpenAPI contrairement a la route proxy
+**When** l'OpenAPI servi est inspecte
+**Then** `ip_forbidden` figure dans l'enum du schema d'erreur du stream, et la description de la reponse `403` nomme les deux causes. La convention du projet est explicite : ajouter un code d'erreur sur une route documentee impose de l'ajouter a son enum. L'ADR-0012 D7 ne traitait que la route proxy, et l'extension au stream creait une obligation OpenAPI que ni l'ADR ni la spec n'avaient ecrite
+
+### AC-66.9 TRANCHE : le controle est apres `logs_not_enabled` et avant `logs_stream_conflict`
+
+**Given** un blob avec `ipFilters` excluant l'appelant et `logs.enabled: false`, puis un blob avec `ipFilters` excluant l'appelant, `logs.enabled: true` et un flux deja ouvert
+**When** `GET /logs/stream` est appele dans les deux cas
+**Then** le premier rend `403 logs_not_enabled` et le second `403 ip_forbidden`.
+
+**La position avant la detection de conflit est la clause qui compte**, et elle n'est pas un detail d'ordre : un seul flux est autorise par blob, donc un refus place apres aurait laisse un appelant hors liste occuper l'emplacement unique et priver l'operateur legitime de ses journaux. Ma recommandation initiale plaçait aussi le controle avant `logs_not_enabled`, pour ne pas apprendre a une origine non autorisee si le blob a opte pour les journaux ; l'ordre retenu est l'inverse sur ce seul point, parce que la dispense `allowAnyOrigin` vit dans l'objet `logs` dont l'existence conditionne la lecture. L'information divulguee se limite a « ce blob n'a pas active les journaux », qui ne dit rien de la liste ni de son contenu
+
+### AC-66.10 `allowAnyOrigin` ne dispense jamais la route proxy
+
+**Given** un blob avec `ipFilters: ["198.51.100.0/24"]` et `logs: { enabled: true, detailed: false, allowAnyOrigin: true }`
+**When** une requete proxy est presentee depuis `203.0.113.7`, hors liste
+**Then** la reponse est `403 ip_forbidden`. La dispense est cantonnee au stream : l'etendre au proxy viderait la feature de son sens par un champ qui ne nomme que les journaux
+
+### AC-66.11 `allowAnyOrigin` ne pose pas de plancher de version
+
+**Given** un blob `v: 2` portant `logs: { enabled: true, detailed: false, allowAnyOrigin: true }` et aucun `ipFilters`
+**When** il est presente
+**Then** il est accepte. L'objet `logs` est decorrele de la version du blob, et le champ reste sans effet faute de liste (AC-66.6). Le plancher v6 vient des `ipFilters`, jamais du drapeau
+
+### AC-66.12 La page `/logs` n'est pas soumise au controle
+
+**Given** `FGP_LOGS_ENABLED=1` et un visiteur depuis n'importe quelle adresse
+**When** `GET /logs` est appele sans en-tete de blob
+**Then** la page est servie en `200`. La page ne connait aucun blob au moment de son rendu, donc aucune liste a opposer
+
+### AC-66.13 Les routes `/api/*` ne sont pas soumises au controle
+
+**Given** un blob avec `ipFilters` excluant l'appelant
+**When** `POST /api/decode` est appele avec ce blob et la bonne cle, depuis une adresse hors liste
+**Then** la reponse est `200` et la configuration est rendue. Le controle ne porte pas sur `/api/*`, ce que `docs/specs.md` §20.5 doit continuer d'affirmer apres la correction de sa phrase sur `/logs/stream`. La consequence sur la non-divulgation de la liste est traitee en AC-68.4
+
+---
+
+## AC-67 : Page de configuration, adresse vue rendue cote serveur
+
+Ref : decision du lead du 2026-12-09, qui **supprime** la route `GET /api/client-ip` du contrat §4 de `docs/design/ip-filtering-ui.md`. L'adresse est rendue cote serveur dans la page, avec `Cache-Control: private, no-store`.
+
+### AC-67.1 La page de configuration porte `Cache-Control: private, no-store`
+
+**Given** une instance servant la page de configuration
+**When** `GET /` est appele
+**Then** la reponse porte `Cache-Control: private, no-store`. `GET /` ne porte aujourd'hui **aucun** en-tete de cache : sans cet ajout, un intermediaire appliquant ses heuristiques peut servir a un visiteur la page d'un autre, donc l'adresse d'un autre. C'est le seul endroit du produit ou un en-tete de cache est une contrainte de securite et non de performance
+
+### AC-67.2 Aucun en-tete de cache contradictoire
+
+**Given** la reponse de `GET /`
+**When** ses en-tetes sont inspectes
+**Then** elle ne porte ni `ETag`, ni `Last-Modified`, ni un `Cache-Control` concurrent autorisant le stockage partage. Un validateur conditionnel face a un `no-store` est au mieux inutile, au pire exploite par un intermediaire permissif
+
+### AC-67.3 Adresse resolue : la page l'affiche
+
+**Given** zero saut declare, aucun en-tete de provenance, et un visiteur depuis `203.0.113.7`
+**When** `GET /` est rendu
+**Then** la page affiche `203.0.113.7`, et propose les deux valeurs d'ajout calculees cote serveur, `203.0.113.7/32` et `203.0.113.0/24`
+
+### AC-67.4 Adresse non etablie : la page n'affiche jamais l'adresse du pair
+
+**Given** zero saut declare et une requete portant `X-Forwarded-For`, depuis un pair `10.0.3.14`
+**When** `GET /` est rendu
+**Then** la page est en etat degrade, n'affiche aucune adresse, et ne propose aucun bouton d'ajout. La chaine `10.0.3.14` n'apparait nulle part dans le HTML. Derriere un proxy non declare cette adresse est celle du proxy, la meme pour tout le monde, et l'afficher inviterait a la mettre dans la liste, ce que la feature cherche a empecher
+
+### AC-67.5 Adresse de pair illisible : etat distinct du degrade
+
+**Given** zero saut declare, aucun en-tete de provenance, et aucune adresse de pair lisible
+**When** `GET /` est rendu
+**Then** la page dit que le serveur n'a pas pu lire l'adresse de la connexion, et ne propose aucun bouton d'ajout. Ce cas ne se confond pas avec l'etat degrade, qui a une cause et une correction differentes
+
+### AC-67.6 La valeur rendue est toujours une adresse validee, jamais la valeur brute d'un en-tete
+
+**Given** une requete portant `X-Forwarded-For: <script>alert(1)</script>` ou `X-Forwarded-For: 1.2.3.4" onmouseover="x`, avec un nombre de sauts declare qui ferait retenir cette entree
+**When** `GET /` est rendu
+**Then** aucune de ces chaines n'apparait dans le HTML, sous aucune forme, et la page est en etat non resolu. C'est la premiere fois qu'une valeur d'en-tete fournie par l'appelant atteint le HTML rendu par FGP : la seule defense fiable est de n'emettre qu'une adresse ayant passe le parsing, et non de compter sur l'echappement du moteur de rendu, qui ne protege pas dans un contexte d'attribut ou de script. La politique `script-src 'self'` du CSP atenue sans garantir
+
+### AC-67.7 Les deux granularites d'ajout sont calculees cote serveur
+
+**Given** un visiteur resolu a `2001:db8:abcd:1234::1`
+**When** `GET /` est rendu
+**Then** la page propose `2001:db8:abcd:1234::1/128` et la valeur englobante decidee par le PO (`/64` propose par le design, qui n'est pas la troncature `/48` des journaux). Aucun parsing d'adresse IPv6 n'a lieu dans le navigateur
+
+### AC-67.8 Une seule lecture de la resolution
+
+**Given** le code qui rend l'etat de la page et le code qui applique le filtre
+**When** les deux chemins sont inspectes
+**Then** l'etat affiche derive de la **meme** fonction de resolution que le filtre. Sinon l'interface affirme un refus que la production n'applique pas, ou l'inverse, meme principe que l'unicite de `checkRequestAccess`
+
+### AC-67.9 Aucune route `/api/client-ip`
+
+**Given** la surface d'API servie par l'instance
+**When** `GET /api/client-ip` est appele et l'OpenAPI est inspecte
+**Then** la route n'existe pas, et n'apparait pas dans la specification. La decision du lead la supprime du contrat de design
+
+### AC-67.10 TROU DE DESIGN : quatre des six etats du bloc d'adresse n'ont plus de sens
+
+**Given** `docs/design/ip-filtering-ui.md` §3.1 et §6, qui definissent six etats pour le bloc d'adresse (`loading`, `ok`, `untrusted`, `unknown`, `error`) et un bouton « Actualiser » qui appelle le endpoint supprime
+**When** l'adresse est rendue cote serveur
+**Then** la reconciliation attendue est celle que le lead et le designer tranchent. En rendu serveur il n'y a pas de `loading` (la valeur est dans le HTML au premier octet), pas d'`error` (l'echec de contact du endpoint n'existe plus), et le bouton « Actualiser » n'a plus de cible, un rechargement complet de page etant son seul equivalent. Trois etats restent utiles : resolu, degrade, et pair illisible. Le designer n'a pas ete saisi de cette consequence, et son document est normatif sur un contrat qui n'existe plus
+
+---
+
+### AC-67.11 L'adresse vue ne peut pas porter de balisage
+
+**Given** une valeur d'en-tete de provenance contenant du balisage HTML
+**When** elle traverse la resolution
+**Then** elle n'atteint jamais l'etat « ok » de l'adresse vue, parce que le dialecte refuse tout ce qui n'est pas une adresse. C'est la premiere valeur fournie par un appelant a atteindre le HTML rendu de la page de configuration, et la garantie vient du dialecte plutot que de l'echappement
+
+## AC-68 : Export, import, partage et non-divulgation de la liste
+
+Ref : `docs/specs.md` §20.7, `docs/design/ip-filtering-ui.md` §9.4.
+
+### AC-68.1 `ipFilters` voyage dans la configuration partagee
+
+**Given** une configuration portant `ipFilters: ["203.0.113.0/24"]`
+**When** elle est encodee par `POST /api/share/encode` puis decodee par `POST /api/share/decode`
+**Then** la liste est rendue a l'identique. Le champ est a la racine de la configuration partagee, qui ne le transportait pas jusqu'ici : `PublicConfig` ne porte aujourd'hui que `name`, `target`, `auth`, `scopes`, `ttl` et `test`
+
+### AC-68.2 `ipFilters` n'est pas redacte
+
+**Given** une configuration partagee portant des `ipFilters`
+**When** le lien `?c=` est produit
+**Then** la liste y figure en clair. Des plages d'adresses ne sont pas un secret d'authentification, et un blob partage reproduit donc le filtre de l'original
+
+### AC-68.3 `POST /api/decode` rend `ipFilters`
+
+**Given** un blob v6 portant `ipFilters` et la bonne cle client
+**When** `POST /api/decode` est appele
+**Then** la reponse porte la liste telle quelle
+
+### AC-68.4 RETENU : la liste n'est pas un secret, et l'ADR ne pretend plus l'inverse
+
+**Given** un porteur de blob et de cle, refuse en `403 ip_forbidden` sur la route proxy
+**When** ce meme porteur appelle `POST /api/decode` avec le meme blob et la meme cle, depuis la meme adresse hors liste
+**Then** il obtient la liste complete, et c'est le comportement voulu. La clause D7 de l'ADR ne pretend plus que taire la liste la protege : le motif du message d'erreur est de ne pas **exposer** la configuration a qui n'en a pas besoin, pas d'en faire un secret. AC-65.4 reste donc valide comme mesure d'hygiene, et n'est plus presente comme une garantie de confidentialite.
+
+**Pourquoi l'arbitrage etait necessaire** : pour recevoir un `ip_forbidden` il faut avoir franchi le dechiffrement, donc detenir la bonne cle, donc disposer de tout ce qu'il faut pour lire la liste par `/api/decode`, qui n'est pas soumis au controle (AC-66.13). L'ADR affirmait une garantie que le produit n'offrait pas, et un lecteur qui concevait sur cette base se serait trompe.
+
+### AC-68.9 Ancien enonce du bloquant, conserve pour la tracabilite
+
+**Given** un porteur de blob et de cle, refuse en `403 ip_forbidden` sur la route proxy, dont le message ne donne pas la liste (AC-65.4)
+**When** ce meme porteur appelle `POST /api/decode` avec le meme blob et la meme cle, depuis la meme adresse hors liste
+**Then** il obtient la liste complete. L'arbitrage attendu est celui du lead. Pour recevoir un `ip_forbidden` il faut avoir dechiffre le blob, donc detenir la bonne cle, donc disposer de tout ce qu'il faut pour lire la liste par `/api/decode`, qui n'est pas soumis au controle (AC-66.13). L'ADR-0012 D7 affirme que « la liste est une partie de la configuration du blob et ne se divulgue pas » et `docs/specs.md` §20.7 affirme qu'elle se divulgue : les deux documents se contredisent sur le meme detenteur, et c'est la spec qui decrit le comportement reel. Trois issues : accepter la divulgation et corriger D7, soumettre `/api/decode` au controle, ou redacter `ipFilters` dans sa reponse. Le testeur recommande la premiere, la liste n'etant pas un secret : alors le message d'erreur n'a plus a la cacher, et AC-65.4 devient une mesure d'hygiene et non une garantie
+
+### AC-68.5 Une configuration importee est validee avant d'etre restituee
+
+**Given** un lien `?c=` forge portant `ipFilters: ["pas-un-cidr", "203.0.113.7/24", "203.0.113.0/24"]`
+**When** la configuration est importee dans le formulaire
+**Then** les entrees invalides sont signalees par le validateur de ligne et non restituees comme valides. `decodePublicConfig` fait un `JSON.parse` sans validation, donc tout ce qui vient d'un `?c=` est une entree non fiable
+
+### AC-68.6 Une configuration importee au-dela du plafond ne depasse pas seize lignes
+
+**Given** un lien `?c=` forge portant cinquante entrees valides
+**When** la configuration est importee
+**Then** le formulaire ne cree pas cinquante lignes, et signale le depassement du plafond. Le design ne dit pas comment `setEntries()` se comporte au-dela de seize
+
+### AC-68.7 Le testeur de scopes dit qu'il ne verifie pas le filtre IP
+
+**Given** un blob portant des `ipFilters` et le testeur de scopes de la page de configuration
+**When** un scope est teste
+**Then** le resultat ne pretend pas que la requete passerait le filtre d'origine, et l'interface le dit explicitement (specs §20.7). Un testeur qui affirme un verdict que la production n'applique pas est le defaut deja traite en AC-56
+
+### AC-68.8 Le depassement de la taille du blob reste diagnosticable
+
+**Given** une configuration dont seize prefixes IPv6 font franchir a la configuration serialisee le plafond de 4096 caracteres du blob
+**When** la generation est demandee
+**Then** le message d'erreur reste lisible et permet de comprendre que c'est la taille totale du blob qui deborde. Les `ipFilters` consomment une part non negligeable d'un budget deja contraint (ADR-0005)
+
+---
+
+### AC-68.10 Une liste hors dialecte est refusee avant tout appel sortant
+
+**Given** une requete de generation portant une entree hors dialecte
+**When** elle est traitee
+**Then** elle est refusee en `400` sans qu'aucun appel sortant n'ait lieu. La validation d'une saisie ne doit rien coute en reseau
+
+### AC-68.11 Le diagnostic du plafond de blob nomme la liste
+
+**Given** une configuration dont la taille depasse le plafond du blob, la liste y contribuant
+**When** la generation est refusee en `414 blob_too_large`
+**Then** le message nomme les filtres IP parmi les contributeurs. Sans cela, son auteur raccourcit ses scopes sans comprendre pourquoi cela ne suffit pas
+
 ## Assumptions : proprietes cryptographiques non directement testables
 
 Les enonces suivants decrivent des proprietes valides **par construction cryptographique** et non par un test d'integration direct. Ils sont maintenus ici pour documenter l'intention de securite, sans polluer la matrice de couverture AC.
@@ -4256,3 +5208,9 @@ Le `blobId` (SHA-256 tronque a 16 chars hex = 64 bits) ne permet pas de retrouve
 - **Le seul fail-open de la feature est AC-53.5 et AC-53.6** : sous `not`, un `any` non-string n'est pas un filtre mort, c'est un filtre toujours vrai. L'auteur ecrit « exclure la page 1 » et obtient « accepter tout ». Partout ailleurs dans `queryFilters`, une erreur d'ecriture se traduit par un refus. C'est la raison pour laquelle la restriction de `any` aux chaines doit descendre a toute profondeur d'un `and` ou d'un `not`, et pourquoi AC-53.6 doit survivre a la correction : il documente la nature du risque, pas le comportement du produit.
 
 - **Invariant ADR-0006 sur les headers de securite (AC-41.5 a AC-41.8)** : les headers de securite ne sont poses que sur les chemins servis par FGP. Aucune reponse upstream forwardee, mode URL ou mode header, ne doit en porter. Ces quatre AC sont des tests de non-regression : ils doivent echouer si le middleware repasse un jour sur `app.use("*")`.
+
+- **Blob v6 (AC-60 a AC-68)** : `ipFilters` est une allowlist de prefixes CIDR a la racine du blob, et la resolution de l'adresse source est durcie pour les deux usages, le filtre et les journaux. **La serie AC-61 est une serie de regression sur une feature livree** : la capture des journaux perd l'adresse la ou elle affichait un repli, et le test existant AC-45.10 doit etre reecrit, pas assoupli (AC-61.8). Le durcissement n'a d'effet d'autorisation que sur un blob qui porte une liste (AC-65.13) : un blob anterieur se comporte a l'identique (AC-64.9, AC-66.7).
+
+- **Trois bloquants et cinq points ouverts du lot v6** sont nommes dans les criteres eux-memes et detailles dans `docs/review/challenge-ip-filtering-v6.md`. Les bloquants sont AC-65.5 (le suffixe `(peer {ip})` divulgue une adresse d'infrastructure interne), AC-66.8 (`ip_forbidden` doit entrer dans l'enum OpenAPI de `/logs/stream`, que l'ADR ne traite pas parce qu'il ne raisonne que sur la route proxy) et AC-68.4 (la non-divulgation de la liste promise par l'ADR D7 est contredite par `/api/decode`, que §20.7 assume). Les points ouverts sont AC-60.17 (adresse avec port), AC-62.5 (zone IPv6 sur l'adresse source), AC-63.10 (doublon semantique), AC-65.14 (le refus d'origine n'apparait pas dans `/logs`) et AC-66.9 (ordre du controle sur le stream), plus deux trous de design, AC-61.9 et AC-67.10. **Ces criteres sont ecrits, leurs tests ne le sont pas** tant que l'arbitrage n'est pas rendu : un test ecrit contre un comportement non tranche fige le premier choix d'implementation.
+
+- **`docs/specs.md` §20.5 est faux depuis la decision du lead** : il ecrit que le controle « ne porte ni sur `/api/*` ni sur `/logs/stream` » et laisse le point « a trancher par le lead ». Le lead a tranche l'extension a `/logs/stream`. La phrase sur `/api/*` reste exacte. Le PO doit corriger §20.5 et documenter `logs.allowAnyOrigin` dans §14 et dans `/llms.txt`, le champ n'etant decrit nulle part aujourd'hui. Le contrat §4 de `docs/design/ip-filtering-ui.md` decrit une route `GET /api/client-ip` qui n'existera pas, ce qui invalide quatre des six etats de son §3.1.

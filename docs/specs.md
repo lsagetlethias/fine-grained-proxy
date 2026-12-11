@@ -1,7 +1,7 @@
 # Spécifications fonctionnelles : Fine-Grained Proxy (FGP)
 
-**Version** : 5.0
-**Date** : 2026-09-04
+**Version** : 6.0
+**Date** : 2026-12-08
 **Statut** : Draft
 
 ---
@@ -21,6 +21,7 @@ Le proxy ne stocke rien. Toute la configuration (token, cible, mode d'auth, scop
 | v3 | Body filters : scopes structurés ScopeEntry avec filtrage du body JSON (ADR 0004) |
 | v4 | Auth structurée : le champ `auth` accepte un objet `AuthSpec` (headers multiples, Scalingo Database API) en plus des modes string existants |
 | v5 | Query filters : un `ScopeEntry` accepte `queryFilters`, un axe de contrainte sur les paramètres de query, opt-in et à déni par défaut à l'intérieur du scope qui le porte (§19) |
+| v6 | Filtrage IP : un champ `ipFilters` à la racine du blob restreint l'accès à une allowlist de préfixes CIDR. La confiance dans l'adresse source se décide sur la configuration de l'instance, jamais sur la bonne foi de l'appelant (§20) |
 
 ---
 
@@ -127,6 +128,18 @@ Le proxy ne stocke rien. Toute la configuration (token, cible, mode d'auth, scop
 - Il décrit la syntaxe des scopes, les modes d'auth, les body filters, les codes d'erreur et des exemples curl
 - Il est découvrable depuis les pages HTML du proxy
 - Il ne divulgue aucune configuration ni aucun secret d'une instance donnée
+
+### US-12 (CI/CD) : un token qui ne vaut que depuis mes runners
+
+> En tant que responsable CI/CD, je veux que mon URL FGP ne fonctionne que depuis les adresses de mes runners, afin qu'un token qui fuite (logs, dépôt, capture d'écran) soit inutilisable ailleurs.
+
+**Critères d'acceptation** :
+- Le blob porte une liste de préfixes CIDR, IPv4 et IPv6, au plus 16
+- Une requête dont l'adresse source n'est pas dans la liste est refusée en `403 ip_forbidden`, avant toute lecture du corps
+- Le refus donne l'adresse que le proxy a vue, jamais le contenu de la liste
+- Sans liste, ou avec une liste vide, le comportement est celui d'avant, aucun blob existant n'est touché
+- La page de configuration affiche l'adresse que le serveur voit pour le visiteur, ou dit pourquoi elle ne peut pas la donner
+- Sur une instance qui ne sait pas qui appelle, la requête est refusée plutôt qu'autorisée
 
 ---
 
@@ -445,32 +458,35 @@ Ce scope autorise `GET /v1/items?status=open` et `GET /v1/items?status=pending&p
 
 | Champ | Type | Description |
 |-------|------|-------------|
-| `v` | `number` | Version du format (`2`, `3`, `4` ou `5`) |
+| `v` | `number` | Version du format (`2`, `3`, `4`, `5` ou `6`) |
 | `token` | `string` | Token ou secret pour l'API cible. Requis sauf pour l'AuthSpec `headers` (cf. §6.3). |
 | `target` | `string` | URL de base de l'API cible |
 | `auth` | `string \| AuthSpec` | Mode d'authentification, string (v2/v3) ou objet structuré (v4). Voir §11.1. |
 | `scopes` | `Array<string \| ScopeEntry>` | Scopes string et/ou structurés |
 | `createdAt` | `number` | Timestamp Unix (secondes) de création du blob |
 | `ttl` | `number` | Durée de validité en secondes depuis `createdAt`. `0` = pas d'expiration. |
+| `ipFilters` | `string[]` (optionnel) | Allowlist de préfixes CIDR IPv4 et IPv6, 16 au plus. Absent ou vide : aucune contrainte (§20). |
 
-La version est déterminée automatiquement, sur **trois axes indépendants**, en prenant la plus haute des trois. Chaque axe impose un **plancher** (`v >= N`), jamais une égalité : le détail de cette règle et l'erreur qu'elle corrige sont en §19.7.
+La version est déterminée automatiquement, sur **quatre axes indépendants**, en prenant la plus haute des quatre. Chaque axe impose un **plancher** (`v >= N`), jamais une égalité : le détail de cette règle et l'erreur qu'elle corrige sont en §19.7.
 
-- au moins un ScopeEntry porte un `queryFilters` **non vide** → plancher **v5**
+- `ipFilters` **non vide** à la racine du blob → plancher **v6**
+- sinon, au moins un ScopeEntry porte un `queryFilters` **non vide** → plancher **v5**
 - sinon, `auth` est un objet `AuthSpec` → plancher **v4**
 - sinon, au moins un scope est un ScopeEntry (avec ou sans `bodyFilters`) → plancher **v3**
 - sinon → plancher **v2**
 
-`queryFilters: []` (tableau vide) n'impose aucun plancher : il est sérialisé comme absent, pas comme une capacité utilisée (§19.7).
+`queryFilters: []` (tableau vide) n'impose aucun plancher : il est sérialisé comme absent, pas comme une capacité utilisée (§19.7). Il en va de même pour `ipFilters: []` (§20.1).
 
-Un blob v5 peut donc n'avoir qu'une auth string, et un blob v4 conserve des scopes string. Un ScopeEntry qui porte des `queryFilters` non vide est par construction un ScopeEntry structuré, donc le plancher v5 entraîne toujours le plancher v3 : il n'y a pas de cas où v5 s'applique sans que v3 s'applique aussi, ce qui est sans conséquence puisqu'on ne retient que le maximum. Le numéro de version est un marqueur de capacité de lecture, pas une génération fonctionnelle : il dit à un lecteur quels champs il doit savoir interpréter, rien de plus.
+Un blob v6 peut donc n'avoir qu'une auth string et des scopes string, et un blob v5 peut n'avoir qu'une auth string, et un blob v4 conserve des scopes string. Un ScopeEntry qui porte des `queryFilters` non vide est par construction un ScopeEntry structuré, donc le plancher v5 entraîne toujours le plancher v3 : il n'y a pas de cas où v5 s'applique sans que v3 s'applique aussi, ce qui est sans conséquence puisqu'on ne retient que le maximum. Le numéro de version est un marqueur de capacité de lecture, pas une génération fonctionnelle : il dit à un lecteur quels champs il doit savoir interpréter, rien de plus.
 
 Le token est considéré expiré quand `Date.now() / 1000 > createdAt + ttl` (sauf si `ttl === 0`).
 
 ### 6.2 Compatibilité ascendante
 
-- Les blobs v2, v3 et v4 existants restent **valides et inchangés**. Aucune régénération n'est nécessaire.
-- Un proxy à jour lit v2, v3, v4 et v5.
+- Les blobs v2, v3, v4 et v5 existants restent **valides et inchangés**. Aucune régénération n'est nécessaire.
+- Un proxy à jour lit v2, v3, v4, v5 et v6.
 - **Un blob v5 présenté à un proxy qui ne connaît que v2/v3/v4 est rejeté** (401 `invalid_credentials`), exactement comme un blob v4 est rejeté par un proxy qui ne connaît que v2/v3. Le refus vient du contrôle exhaustif de `v` à l'étape 7 du déchiffrement (§6.5) : toute valeur hors de l'ensemble que le proxy sait lire est refusée, quel que soit par ailleurs le sort réservé à un champ `queryFilters` qu'il ne connaîtrait pas. C'est cette explicitude qui fait tout l'intérêt du bump de version (ADR-0009 §4) : un vieux proxy qui ignorerait silencieusement un champ inconnu et servirait la requête sans la contrainte reproduirait exactement le fail-open que la feature corrige. Le contrôle de version est donc la garantie, pas un simple marqueur informatif.
+- **Un blob v6 présenté à un proxy qui ne connaît que v2 à v5 est rejeté** (401 `invalid_credentials`), pour la même raison et par le même contrôle exhaustif de `v`. C'est ici encore la seule garantie : un ancien proxy qui ignorerait `ipFilters` servirait le blob depuis n'importe où, soit exactement le fail-open que la restriction est censée fermer.
 - Un blob v5 est toujours lisible par un proxy v5 quels que soient ses autres axes (auth string ou structurée, scopes avec ou sans bodyFilters) : la version ne dit que la présence de `queryFilters` quelque part dans les scopes, jamais leur absence des autres axes.
 - Le champ optionnel `logs` (cf. §14.4) reste orthogonal au versioning et s'applique à toutes les versions.
 - Le mode string `header:{name}` n'est **pas déprécié**. Il reste la forme canonique d'un header d'auth unique (cf. §6.3).
@@ -519,12 +535,13 @@ type Auth = string | AuthSpec;
 5. Décompresser gzip
 6. Parser le JSON
 7. Valider la structure. **Chaque capacité impose un plancher de version (`v >= N`), jamais une égalité (`v === N`) : voir §19.7 pour la faute que cette formulation corrige et la règle générale.**
-   - `v` doit être `2`, `3`, `4` ou `5`. Toute autre valeur → blob rejeté, sans tenter d'interpréter le reste. C'est ce contrôle, exhaustif et vérifié en premier, qui garantit qu'un proxy antérieur à v5 refuse tout blob v5 plutôt que de l'accepter en ignorant silencieusement `queryFilters` (§6.2).
+   - `v` doit être `2`, `3`, `4`, `5` ou `6`. Toute autre valeur → blob rejeté, sans tenter d'interpréter le reste. C'est ce contrôle, exhaustif et vérifié en premier, qui garantit qu'un proxy antérieur refuse tout blob d'une version qu'il ne connaît pas plutôt que de l'accepter en ignorant silencieusement `queryFilters` ou `ipFilters` (§6.2).
    - `target` et `auth` non vides ; `token` non vide sauf en AuthSpec `headers` (cf. §6.3)
    - `scopes` est un tableau
    - Un scope structuré (`ScopeEntry`, avec ou sans `bodyFilters`) n'est valide que si `v >= 3`. En dessous, tous les scopes doivent être des strings.
    - `auth` objet (`AuthSpec`) n'est valide que si `v >= 4` (cf. §6.3). En dessous, `auth` doit être une string.
    - Un `queryFilters` non vide sur un `ScopeEntry` n'est valide que si `v >= 5` (limites et sémantique du §19 vérifiées). En dessous, le blob est rejeté : un `v` sous-déclaré face à des `queryFilters` réellement présents est une capacité non couverte par son propre plancher, refusée au même titre qu'une capacité manquante (§19.7). Un `queryFilters` vide (`[]`) n'impose aucun plancher et n'est pas considéré comme porter des `queryFilters` (§19.7).
+   - Un `ipFilters` non vide n'est valide que si `v >= 6` (limites et format du §20 vérifiés). En dessous, le blob est rejeté, sous-déclaration comprise. Un `ipFilters` vide n'impose aucun plancher.
    - `v` publié est le **maximum** des planchers effectivement imposés par le contenu du blob. Un blob peut légitimement publier un `v` supérieur à son plancher minimum (par exemple v5 avec une auth string simple), jamais inférieur.
 
 ---
@@ -623,6 +640,7 @@ Les messages des erreurs FGP (`X-FGP-Source: proxy`) sont **volontairement gén�
 | **403 Forbidden** | La méthode, le chemin, le body ou la query ne matchent aucun scope | `{"error": "scope_denied", "message": "Insufficient permissions for this action"}` |
 | **403 Forbidden** | Body filters requis mais content-type non JSON | `{"error": "scope_denied", "message": "Body filters require application/json content type"}` |
 | **400 Bad Request** | Le blob porte une regex hors du dialecte autorisé (ADR-0010) | `{"error": "unsupported_regex", "message": "..."}` |
+| **403 Forbidden** | L'adresse source n'est pas dans l'allowlist `ipFilters` du blob, ou l'instance ne peut pas l'établir de façon fiable (§20) | `{"error": "ip_forbidden", "message": "Request from {ip} is not allowed"}` |
 | **403 Forbidden** | La cible du blob n'est pas une destination publique (ADR-0009) | `{"error": "target_forbidden", "message": "Target is not reachable by policy"}` |
 | **413 Payload Too Large** | Corps de requête trop volumineux pour être inspecté par un body filter (512 Ko). La capture detailed seule ne refuse jamais une requête, elle tronque | `{"error": "payload_too_large", "message": "Request body is too large to inspect"}` |
 | **410 Gone** | Le TTL du blob est expiré | `{"error": "token_expired", "message": "This token has expired"}` |
@@ -653,11 +671,12 @@ Les endpoints internes du proxy qui tapent eux-mêmes des APIs externes (ex : `P
 
 **`upstream_unreachable` est strictement réservé à un échec réseau réel sur l'appel sortant.** Une panne strictement locale au proxy (une lecture d'environnement refusée par l'hôte, par exemple) qui survient dans le même bloc de code n'est pas un échec de l'API cible et ne doit jamais se présenter comme tel : elle remonte au handler d'erreur global et sort en 500 `internal_error` (§8.2). Un outil qui confondrait les deux accuserait l'amont d'un problème qui est chez FGP, ce qui est exactement l'incident de production que ce paragraphe documente.
 
-Quatre codes supplémentaires apparaissent sur ces endpoints. Trois leur sont propres, ils n'existent pas sur la route proxy. `payload_too_large` vit sur les deux surfaces, avec un plafond différent de chaque côté (§18.5) :
+Cinq codes supplémentaires apparaissent sur ces endpoints. Quatre leur sont propres, ils n'existent pas sur la route proxy. `payload_too_large` vit sur les deux surfaces, avec un plafond différent de chaque côté (§18.5) :
 
 | Status | Code | Endpoint | Condition |
 |--------|------|----------|-----------|
 | 400 | `invalid_target` | `/api/generate`, `/api/list-apps`, `/api/list-addons` | La cible ne respecte pas la forme exigée, ou son hôte n'est pas public (ADR-0009) |
+| 400 | `invalid_ip_filter` | `/api/generate` | Une entrée de `ipFilters` n'est pas un préfixe CIDR acceptable, la liste dépasse 16 entrées ou contient un doublon (§20.2) |
 | 400 | `invalid_scope` | `/api/generate` | Un pattern de scope porte un `?` : le pattern ne porte jamais la query, qui se contraint via `queryFilters` (cf. §19) |
 | 415 | `unsupported_media_type` | Les sept routes `/api/*` qui acceptent un corps (`generate`, `decode`, `share/encode`, `share/decode`, `list-apps`, `list-addons`, `test-proxy`) | Le `Content-Type` de la requête n'est pas `application/json`, ou est absent : posez cet en-tête, la requête est refusée avant même la lecture du corps. `GET /api/salt` n'a pas de corps et n'est jamais concernée |
 | 413 | `payload_too_large` | tout `/api/*` | Corps de requête au-delà du plafond de la route |
@@ -682,17 +701,20 @@ Le proxy vérifie dans cet ordre, et renvoie la première erreur rencontrée :
 3. Présence du header `X-FGP-Key` → 401 `missing_key` (`X-FGP-Source: proxy`)
 4. Déchiffrement du blob → 401 `invalid_credentials` (`X-FGP-Source: proxy`)
 5. Vérification du TTL → 410 `token_expired` (`X-FGP-Source: proxy`)
-6. Validité du mode d'auth → 400 `invalid_auth_mode` (`X-FGP-Source: proxy`)
-7. Parsing du body (si body filters requis) → 400 `invalid_body` ou 403 `scope_denied` (`X-FGP-Source: proxy`)
-8. Vérification du scope (méthode + path + body) → 403 `scope_denied` (`X-FGP-Source: proxy`)
-9. Application de la politique de sortie sur la cible du blob (§18) → 403 `target_forbidden` (`X-FGP-Source: proxy`)
-10. Obtention des credentials upstream → 502 `auth_exchange_failed` en mode `scalingo-exchange`, 502 `auth_addon_failed` en mode `scalingo-addon` (`X-FGP-Source: proxy`)
-11. Forward vers l'API cible :
+6. Filtrage IP, si le blob porte `ipFilters` (§20) → 403 `ip_forbidden` (`X-FGP-Source: proxy`)
+7. Validité du mode d'auth → 400 `invalid_auth_mode` (`X-FGP-Source: proxy`)
+8. Parsing du body (si body filters requis) → 400 `invalid_body` ou 403 `scope_denied` (`X-FGP-Source: proxy`)
+9. Vérification du scope (méthode + path + body) → 403 `scope_denied` (`X-FGP-Source: proxy`)
+10. Application de la politique de sortie sur la cible du blob (§18) → 403 `target_forbidden` (`X-FGP-Source: proxy`)
+11. Obtention des credentials upstream → 502 `auth_exchange_failed` en mode `scalingo-exchange`, 502 `auth_addon_failed` en mode `scalingo-addon` (`X-FGP-Source: proxy`)
+12. Forward vers l'API cible :
     - Si `fetch` throw (réseau) → 502 `upstream_unreachable` (`X-FGP-Source: proxy`)
     - Sinon → status/body/headers upstream forwardés transparents (`X-FGP-Source: upstream`)
-12. Exception inattendue à n'importe quelle étape → 500 `internal_error` via `app.onError` (`X-FGP-Source: proxy`)
+13. Exception inattendue à n'importe quelle étape → 500 `internal_error` via `app.onError` (`X-FGP-Source: proxy`)
 
 L'obtention des credentials intervient **après** la vérification des scopes : un appelant hors scope ne doit jamais provoquer d'appel réseau vers Scalingo.
+
+Le filtrage IP intervient **avant** la lecture du corps : un appelant hors liste ne fait bufferiser aucun des 512 Ko que lirait un body filter, et ne déclenche ni résolution DNS ni appel réseau.
 
 ---
 
@@ -1351,6 +1373,7 @@ La section se compose de trois blocs, dans cet ordre :
 | Code et status | Texte de remédiation |
 |----------------|----------------------|
 | `scope_denied` (403) | « La méthode ou le chemin demandé ne correspond à aucun scope du blob. Si des body filters ou des query filters sont configurés, le contenu de la requête ou ses paramètres de query peuvent aussi être en cause. La section « Tester un scope » rejoue le cas sans consommer d'appel, et détaille quel paramètre bloque si l'axe query est en cause. » |
+| `ip_forbidden` (403) | « L'adresse source de la requête n'est pas dans la liste du blob, ou FGP n'a pas pu l'établir de façon fiable. Le message donne l'adresse que le proxy a vue : c'est celle-là qu'il faut autoriser, pas celle que vous croyez avoir. Derrière un NAT, c'est l'adresse de sortie partagée. Si l'instance est derrière un proxy, son opérateur doit déclarer `FGP_TRUSTED_PROXY_HOPS`. La consultation des journaux (`/logs/stream`) obéit à la même liste, sauf dispense du blob. » |
 | `token_expired` (410) | « Le TTL du blob est dépassé. Une URL expirée ne se prolonge pas, il faut en générer une nouvelle. » |
 | `invalid_body` (400) | « Des body filters sont configurés mais le corps de la requête n'est pas du JSON valide. Vérifiez aussi que l'en-tête `Content-Type` vaut bien `application/json`, sinon la requête est refusée en `scope_denied`. » |
 | `payload_too_large` (413) | « Le corps de la requête dépasse la taille inspectable, 512 Ko, quand un body filter ou la capture des logs détaillés est actif. Sans ces deux fonctions, le corps est transmis en flux et n'est pas plafonné. » |
@@ -1557,9 +1580,94 @@ Nouveau guide repliable, même registre que les guides existants (§12.4, scopes
 | Refus par défaut | Dès qu'un seul `queryFilter` existe sur ce scope, tout paramètre non déclaré, même anodin (`?debug=1`), fait échouer la requête sur ce scope. |
 | Type de valeur | Contrairement aux body filters, `any` sur un query filter n'accepte que du texte. Pour `?page=1`, la valeur du filtre s'écrit `1` en tant que texte, pas en tant que nombre. |
 
+#### 12.15 Filtrage IP dans l'UI (copy, v6)
+
+Section de la page de configuration, au niveau du blob et non d'un scope : elle se place avec les réglages globaux (TTL, logs), pas dans le panel de filtres avancés d'un scope. Le gabarit visuel et la place exacte sont du ressort du designer, cette section ne donne que le texte et les états.
+
+| Élément | Texte |
+|---------|-------|
+| Titre de la section | « Restreindre par adresse IP » |
+| Chapô | « Le blob ne fonctionne que depuis les adresses listées. Toute autre source est refusée, y compris si l'instance n'arrive pas à établir d'où vient la requête. Vide, aucune restriction. » |
+| Label du champ | « Adresses autorisées (CIDR) » |
+| Placeholder | `203.0.113.0/24` |
+| Texte d'aide sous le champ | « Une plage par ligne, 16 au maximum. IPv4 ou IPv6, avec la longueur de préfixe : `203.0.113.0/24`, `2001:db8::/32`. Une adresse seule s'écrit `203.0.113.7/32`. Pas de nom d'hôte. » |
+
+**Affichage de l'adresse du visiteur.** Sous le champ, la page dit quelle adresse le serveur voit pour la personne qui la consulte, calculée par la même résolution que le proxy (§20.3). Sans cette ligne, personne ne peut remplir sa liste, surtout derrière un NAT. L'adresse est rendue côté serveur dans la page de configuration, avec `Cache-Control: private, no-store` : aucun appel client, aucune route `/api` dédiée, et la page ne se met jamais en cache partagé puisqu'elle porte l'adresse du visiteur.
+
+| État | Texte |
+|------|-------|
+| Adresse résolue | « Cette instance vous voit en tant que `{ip}`. » |
+| Bouton à côté, IPv4 | « Ajouter `{ip}/32` » |
+| Bouton à côté, IPv6 | « Ajouter `{ip}/128` » |
+| Note sous l'adresse | « Derrière un NAT ou un VPN, c'est l'adresse de sortie partagée : tous ceux qui la partagent passent le filtre. Pour une CI, ce n'est pas l'adresse de vos runners, demandez leurs plages à votre fournisseur. » |
+| Adresse non résolue, instance sans proxy déclaré | « Cette instance ne peut pas déterminer votre adresse de façon fiable : votre requête porte un en-tête de redirection (`X-Forwarded-For` ou `X-Real-IP`) alors qu'aucun proxy de confiance n'est déclaré. Un blob filtré par IP y refuserait aussi vos appels. Son opérateur doit renseigner `FGP_TRUSTED_PROXY_HOPS`. » |
+| Adresse non résolue, instance avec proxys déclarés | « Cette instance ne peut pas déterminer votre adresse de façon fiable : `X-Forwarded-For` est absent ou plus court que le nombre de proxys déclarés (`FGP_TRUSTED_PROXY_HOPS`). Un blob filtré par IP y refuserait aussi vos appels. » |
+
+Dans les deux cas non résolus, la saisie à la main de plages reste possible et le bouton d'ajout est absent. Le formulaire n'empêche rien : le blob généré est valide, c'est son usage qui échouera sur cette instance, et le message le dit avant la génération.
+
+**Bloc d'avertissement de l'instance et récapitulatif avant génération, par cause.** Le lecteur est ici quelqu'un qui s'apprête à générer un blob et qui doit comprendre que son filtre sera refusé tant que l'instance n'est pas réglée, pas quelqu'un qui constate des refus déjà survenus comme sur `/logs`. Les deux causes de §14.13 appellent des corrections opposées, la page donne donc deux consignes et jamais la même. Le texte de la cause A (provenance sans saut déclaré) est celui du dev, validé. Le texte de la cause B est ci-dessous et remplace sa transposition de `OriginCauseAll`.
+
+| Élément | Cause A, validé tel quel | Cause B, texte définitif |
+|---------|--------------------------|--------------------------|
+| Constat | « Cette instance reçoit des en-têtes de proxy (`X-Forwarded-For` ou `X-Real-IP`) sans être configurée pour leur faire confiance. » | « `FGP_TRUSTED_PROXY_HOPS` déclare des proxys de confiance, mais le `X-Forwarded-For` de votre requête est absent, illisible ou plus court que ce nombre de sauts. » |
+| Correction (opérateur) | « Seul l'opérateur qui déploie FGP peut corriger : il doit positionner `FGP_TRUSTED_PROXY_HOPS` au nombre de proxys de confiance placés devant l'instance (par exemple `1` derrière un seul reverse proxy). » | « Seul l'opérateur qui déploie FGP peut corriger. Il doit vérifier deux choses : que `FGP_TRUSTED_PROXY_HOPS` ne dépasse pas le nombre réel de proxys de confiance, et que son proxy pose bien `X-Forwarded-For` sans y écrire de valeur invalide. Si la variable est déjà juste, la baisser ne change rien. » |
+| Récapitulatif au-dessus du bouton Générer | « Ce blob porte un filtre IP et cette instance le refusera pour l'instant. Le refus vient de l'instance, pas de votre blob : l'opérateur doit positionner `FGP_TRUSTED_PROXY_HOPS`. Voir le détail » | « Ce blob porte un filtre IP et cette instance le refusera pour l'instant. Le refus vient de l'instance, pas de votre blob : l'opérateur doit vérifier `FGP_TRUSTED_PROXY_HOPS` (jamais plus de sauts que de proxys réels) et le `X-Forwarded-For` que pose son proxy. Voir le détail » |
+
+Le récapitulatif B ne dit pas « baisser » : c'est la consigne inversée qu'on cherche à éviter, une valeur déjà juste n'a pas à bouger. Les deux textes disent que la liste peut être juste, ce que le bloc affirme déjà (« Le refus vient de la configuration de l'instance, pas de votre blob. Votre liste peut être juste. »).
+
+**Paragraphe commun, gardé tel quel et écrit une seule fois** : « Si ce n'est pas vous, transmettez-lui ce message. Vous pouvez générer le blob dès maintenant : il fonctionnera sans changement une fois l'instance corrigée. » Il vaut pour les deux causes, parce que la correction ne touche jamais le blob. Le bloc se termine par la note de provenance du constat : « Constat fait sur la requête de ce navigateur. Un appel direct, sans proxy, peut être résolu normalement. »
+
+**Message copié pour l'opérateur (bouton « Copier ce message pour l'opérateur »).** Le lecteur n'est plus l'utilisateur de la page mais l'opérateur de l'instance, qui n'a pas vu l'écran et ne sait pas qui lui écrit. Le texte doit donc se tenir debout seul : nommer l'instance, dire ce qui s'est passé, ce qui est attendu de lui et comment vérifier. Le texte du dev (`operatorNote(cause)`) a le bon découpage par cause et le bon changement de personne (« des requêtes reçues »), mais il ne nomme pas l'instance, ne dit pas qu'un utilisateur est à l'origine du message, et fait dire à la cause A « 0 en direct », qui est l'état actuel de l'opérateur et non une correction. Version définitive, en texte brut sur plusieurs lignes, `{origine}` étant l'adresse de la page de configuration (origine du navigateur) :
+
+| Partie | Texte |
+|--------|-------|
+| Ouverture, commune | « Message pour l'opérateur de l'instance FGP {origine}. Un utilisateur prépare un blob avec un filtre IP. Cette instance ne peut pas déterminer de façon fiable l'adresse source de ses requêtes : tout blob portant un filtre IP y est donc refusé en 403 ip_forbidden, quelle que soit sa liste. Son blob est correct, la correction se fait sur l'instance. » |
+| Constat et action, cause A | « Constat : l'instance reçoit des en-têtes X-Forwarded-For ou X-Real-IP alors que FGP_TRUSTED_PROXY_HOPS vaut 0 ou n'est pas positionnée. Action : positionner FGP_TRUSTED_PROXY_HOPS au nombre de proxys de confiance placés devant l'instance (par exemple 1 derrière un seul reverse proxy, 1 sur Scalingo), puis redémarrer. » |
+| Constat et action, cause B | « Constat : FGP_TRUSTED_PROXY_HOPS déclare des proxys de confiance, mais le X-Forwarded-For des requêtes reçues est absent, illisible ou plus court que ce nombre de sauts. Action : vérifier que la variable ne dépasse pas le nombre réel de proxys de confiance, et que le proxy pose bien X-Forwarded-For sans y écrire de valeur invalide. Si la variable est déjà juste, la baisser ne change rien. Redémarrer après un changement. » |
+| Clôture, commune | « Vérification : une fois l'instance corrigée, la page de configuration affiche l'adresse qu'elle voit pour le visiteur au lieu d'un avertissement. Référence : ADR-0012 et docs/scalingo-deploy.md du dépôt fine-grained-proxy. » |
+
+Les noms de variables et d'en-têtes restent sans mise en forme : le message part dans un presse-papiers, destiné à un courriel ou un ticket où le balisage ne s'affiche pas.
+
+**Alerte permanente** dès qu'une plage est saisie (traitement §12.13, pas de titre) :
+
+| Élément | Texte |
+|---------|-------|
+| Alerte | « Toute requête dont l'adresse source n'est pas dans cette liste est refusée, y compris quand l'adresse ne peut pas être établie. Sur une instance derrière un proxy ou un routeur, l'opérateur doit déclarer `FGP_TRUSTED_PROXY_HOPS` : sans cela, ce blob refuse tout le monde. » |
+
+**Dispense des journaux (case dans l'onglet Logs, pas dans cette section).** Le filtrage s'étend à `/logs/stream` (§20.8). La case appartient à l'objet `logs` du blob, d'où sa place dans la section logs existante, après la bascule des logs détaillés et dans un groupe à part. Elle est décochée par défaut, active tant que les logs le sont, et jamais désactivée par l'état de la liste d'origines.
+
+| Élément | Texte |
+|---------|-------|
+| Libellé | « Lire ces journaux depuis n'importe quelle adresse » |
+| Aide | « Décochée, la consultation des journaux suit la liste d'origines du blob. Cochée, elle est ouverte à toute origine qui détient le blob et la clé. Utile pour lire vos journaux depuis votre poste alors que le token ne vaut que depuis vos runners. » |
+| Note, liste vide | « Sans liste d'origines, cette option n'a aucun effet. » |
+| Note, liste non vide, décochée | « Les journaux de ce blob ne se consultent que depuis les adresses de la liste d'origines. » |
+| Note, liste non vide, cochée | « Ouvert : toute origine qui détient le blob et la clé peut lire ces journaux. » |
+| Note, instance qui ne résout pas l'adresse, décochée | « Cette instance refusera aussi la consultation des journaux, pour la même raison que les requêtes (voir l'avertissement du filtrage IP). Cocher cette case permet de les lire malgré tout. » |
+| Note, instance qui ne résout pas l'adresse, cochée | « Ouvert : les journaux sont lisibles de n'importe où. Les requêtes du blob restent refusées tant que l'opérateur n'a pas positionné `FGP_TRUSTED_PROXY_HOPS`. » |
+| Ligne ajoutée au bloc d'avertissement de l'instance dégradée, logs activés et case décochée | « La consultation des journaux de ce blob sera refusée pour la même raison. » |
+
+Les cinq états de note et la matrice de génération sont spécifiés par le designer (`docs/design/ip-filtering-ui.md`, §11), les textes ci-dessus font foi. Le champ `logs.allowAnyOrigin: true` n'est émis que si la case est cochée **et** que la liste n'est pas vide : sans liste, un champ sans effet n'a pas à voyager dans un blob plafonné à 4096 caractères. Cocher la case contourne le refus de la consultation, jamais celui des requêtes, et la note dit ce second point pour que personne ne prenne des journaux qui reviennent pour une instance réparée.
+
+**Testeur de scopes et test de bout en bout.** Quand au moins une plage est saisie, les deux affichent la note suivante : « Ce test ne vérifie pas le filtre IP : il ne dit rien de l'adresse d'où partira votre requête réelle. » C'est la même doctrine que le reste de l'UI, qui n'affirme jamais une contrainte ou un refus que la production n'applique pas : ici, le testeur ne peut pas en évaluer un, donc il le dit.
+
+**Messages d'erreur (génération)**, en anglais comme les autres messages de validation, nommant l'entrée fautive. Code `400 invalid_ip_filter` :
+
+| Condition | Message |
+|-----------|---------|
+| Plus de 16 entrées | `Maximum 16 IP filters, got {n}` |
+| Entrée qui n'est pas un CIDR | `Invalid IP filter '{entry}': expected an IPv4 or IPv6 prefix such as 203.0.113.0/24` |
+| Nom d'hôte | `IP filters take CIDR prefixes, not hostnames: '{entry}'` |
+| Bits au-delà du préfixe non nuls | `IP filter '{entry}' has bits set beyond its prefix, did you mean '{canonical}'` |
+| Préfixe de longueur 0 | `IP filter '{entry}' matches every address, remove it instead` |
+| Préfixe IPv6 mappé IPv4 | `IPv4-mapped IPv6 prefixes are not supported, write '{ipv4}' instead` |
+| Doublon | `Duplicate IP filter '{entry}'` |
+
+**Erreur de proxy affichée dans le panneau Doc** : entrée `ip_forbidden` du groupe 2 (§12.10).
+
 ---
 
-## 13. Limites et non-goals (v5)
+## 13. Limites et non-goals (v6)
 
 - **Pas de révocation** : une URL FGP ne peut pas être révoquée avant son TTL. La seule solution est de révoquer le token sous-jacent.
 - **Pas de logging centralisé** : les requêtes passent par le proxy mais ne sont pas logguées dans un système externe. Seul le stdout du serveur est disponible.
@@ -1574,6 +1682,7 @@ Nouveau guide repliable, même registre que les guides existants (§12.4, scopes
 - **Pas de `/llms-full.txt` ni de `/robots.txt`** : un seul document `/llms.txt` (cf. §16).
 - **Aucune contrainte sur les paramètres de query par défaut** : un scope sans `queryFilters` laisse passer n'importe quelle query sur son chemin. Ce n'est plus une dette : c'est le comportement opt-in voulu, et un scope qui veut contraindre sa query le fait via `queryFilters` (§19).
 - **Pas de limitation de débit dans l'application** : l'axe relève de l'opérateur (§18.6 et les guides de déploiement).
+- **Pas de filtrage IP par scope, par hostname ni sur un en-tête fourni par l'appelant** : `ipFilters` vaut pour tout le blob et ne porte que des préfixes CIDR (§20.6).
 - **Pas de protection contre le rebinding DNS** : la politique de sortie est un ralentisseur, pas une preuve (§18.2).
 - **FGP n'est pas un WAF** : hors des filtres déclarés dans le scope, le contenu de la requête n'est pas examiné.
 - **FGP ne protège pas le créateur d'un blob contre la cible publique qu'il a lui-même choisie.** Le blob est une délégation : la politique de sortie protège l'hôte FGP et son réseau, pas l'utilisateur contre lui-même.
@@ -1645,9 +1754,12 @@ interface BlobConfig {
   logs?: {
     enabled: boolean;
     detailed: boolean;
+    allowAnyOrigin?: boolean;
   };
 }
 ```
+
+`allowAnyOrigin` est la dispense du filtrage IP pour le stream de journaux (§20.8). Absent ou `false`, `/logs/stream` suit l'allowlist `ipFilters` du blob. Sans effet quand le blob ne porte pas `ipFilters`.
 
 Le champ `name` (optionnel, introduit antérieurement avec le champ « Nom de la configuration » de l'UI) est lu côté client dans la vue stream `/logs` pour afficher un identifiant humain au lieu du seul `blobId` (cf. §14.10).
 
@@ -1656,7 +1768,7 @@ Le champ `name` (optionnel, introduit antérieurement avec le champ « Nom de la
 - Le champ est **strictement optionnel** : un blob v2 ou v3 existant sans `logs` reste valide et continue de fonctionner à l'identique.
 - Un blob avec `logs` absent ou `logs.enabled !== true` est traité comme « logs désactivés », pas comme un blob malformé.
 - Les anciennes versions du proxy qui ne connaissent pas ce champ l'ignorent gracieusement (`JSON.parse` ne plante pas sur un champ supplémentaire, et la validation `decryptBlob` actuelle ne rejette pas les champs extra).
-- Aucun bump de version de blob : v3 reste v3. Le champ `logs` est un **additif non-cassant** décorrélé du versioning du format. Il s'applique de la même façon à un blob v4.
+- Aucun bump de version de blob : v3 reste v3. Le champ `logs` est un **additif non-cassant** décorrélé du versioning du format, `allowAnyOrigin` compris : il n'impose aucun plancher propre, `ipFilters` portant déjà le plancher v6 dont il dépend. Il s'applique de la même façon à un blob v4.
 - À la génération d'un blob depuis l'UI, le champ `logs` n'est inclus que si l'utilisateur a explicitement coché une case dans l'onglet « Logs ». Sinon il est omis (blob identique à aujourd'hui).
 
 ### 14.5 Identification serveur d'un blob
@@ -1696,10 +1808,12 @@ Le schéma des events est discriminé par le champ `type`.
 | `path` | Path entrant, normalisé (sans le segment blob en mode URL) |
 | `status` | Status HTTP renvoyé au client (peut être FGP ou upstream) |
 | `durationMs` | Durée totale du traitement proxy, depuis l'entrée jusqu'à l'envoi de la réponse |
-| `ipPrefix` | IP client tronquée au /24 (IPv4) ou /48 (IPv6). Respect vie privée + infos debug. |
+| `ipPrefix` | IP client tronquée au /24 (IPv4) ou /48 (IPv6). Respect vie privée + infos debug. **Optionnel, omis quand l'origine n'est pas établie** (rupture de schéma depuis v6, voir plus bas). Calculée par la résolution unique de §20.3 : jamais un repli vers `X-Real-IP` ni vers l'adresse du pair d'un proxy. |
 | `queryParamNames` | Depuis v5 (§19.8). Noms des paramètres de query présents dans la requête, dédupliqués, **jamais leurs valeurs**. Au plus 32 noms distincts, chacun tronqué à 64 caractères. Absent (pas un tableau vide) quand la requête n'a pas de query. |
 | `queryParamRepeats` | Depuis v5. Tableau de paires `[nom, nombre d'occurrences]`, **un seul par nom réellement répété**. Un nom présent dans `queryParamNames` mais absent d'ici est apparu exactement une fois. Absent quand aucun paramètre n'est répété. |
 | `queryParamNamesTruncated` | Depuis v5. `true` si `queryParamNames` a atteint son plafond de 32 noms distincts (des noms supplémentaires existaient mais ne sont plus retenus) ou si un nom a dû être tronqué à 64 caractères. Absent sinon. |
+| champ de cause d'origine non résolue | Depuis v6, **ajout**. Optionnel, omis quand l'origine est établie. Deux valeurs : en-tête de provenance reçu sans saut déclaré, ou `X-Forwarded-For` absent, illisible ou plus court que les sauts déclarés. Les deux corrections sont opposées (§14.13). Nom définitif fixé par l'implémentation. |
+| code d'erreur FGP | Depuis v6, **ajout**. Optionnel : le code `{error}` de la réponse (`ip_forbidden`, `scope_denied`, `token_expired`…), **présent seulement quand la réponse vient du proxy** (`X-FGP-Source: proxy`), absent pour toute réponse de l'API cible. Sans lui, un `403` produit par FGP est indistinguable d'un `403` renvoyé par l'amont dans le journal. Nom définitif fixé par l'implémentation. |
 
 Le `target` upstream n'est **pas** inclus dans les entries network.
 
@@ -1789,12 +1903,15 @@ Le serveur déchiffre le blob pour valider l'auth et lire `logs.enabled`. Les co
 | 401 | `missing_key` | Header `X-FGP-Blob` ou `X-FGP-Key` manquant |
 | 401 | `invalid_credentials` | Déchiffrement du blob échoué (clé invalide, blob corrompu, ou `FGP_SALT` absent côté serveur) |
 | 403 | `logs_not_enabled` | Blob valide mais `logs.enabled !== true` |
+| 403 | `ip_forbidden` | Le blob porte `ipFilters`, `logs.allowAnyOrigin` n'est pas `true`, et l'origine du stream est hors liste ou non établie (§20.8) |
 | 404 | (pas de shape erreur, route inexistante) | `FGP_LOGS_ENABLED=0` ou absent |
 | 409 | `logs_stream_conflict` | Un autre stream est déjà ouvert pour ce `blobId` |
 | 410 | `token_expired` | Blob valide mais TTL dépassé |
 | 414 | `blob_too_large` | `X-FGP-Blob` > 4 KB (cohérent avec §8) |
 
 Toutes les erreurs portent `X-FGP-Source: proxy`.
+
+`/logs/stream` est documentée dans l'OpenAPI, contrairement à ce qu'affirmait l'ADR-0012 : `ip_forbidden` entre donc dans l'enum des codes d'erreur de cette route, avec les autres codes de la table ci-dessus.
 
 **Query string** :
 - `since=<ts>` (optionnel) : timestamp en millisecondes, integer positif. Le serveur flush depuis le ring buffer uniquement les entries avec `ts > since`, puis bascule en stream live. Sans `since`, le serveur flush tout le buffer courant. Si `since` est présent mais non parsable → 400 `invalid_request`.
@@ -1869,7 +1986,9 @@ data: {}
 
 **Estime RAM** (worst case, configuration par défaut) : ~330 KB par blob actif (50 network × 200 B + 10 detailed × 32 KB). 100 blobs actifs = ~33 MB. Marge confortable au regard d'un conteneur de 512 MB.
 
-**Cette garantie de défaut vaut pour toute variable optionnelle lue par le serveur, pas seulement celles de ce tableau** : `FGP_EGRESS_ALLOW_PRIVATE` absente vaut classification des destinations active, `FGP_TRUSTED_PROXY_HOPS` absente vaut `X-Forwarded-For` ignoré, et ainsi pour chaque variable non requise. Toute lecture passe par `readEnv`/`readEnvFlag`/`readEnvInt` (`src/env.ts`), seul lecteur d'environnement du code serveur, et le registre `ENV_NAMES` du même module est la source de vérité des noms lus. Le runtime ne peut pas refuser l'accès à un nom : une variable est positionnée, ou elle est absente et son défaut sûr s'applique. Il n'existe donc aucun chemin par lequel une instance basculerait silencieusement vers un comportement moins strict. Seule `FGP_SALT` est requise ; sa lecture manquante fait échouer la requête plutôt que de retomber sur un défaut (cf. §8.2, §10).
+**`FGP_TRUSTED_PROXY_HOPS` n'est plus seulement un réglage de confort des logs : depuis v6, c'est un contrôle d'accès.** Elle décide à quelle adresse source le filtrage IP (§20) donne foi, pour la route proxy comme pour `/logs/stream`, et la même résolution alimente l'IP des journaux. Valeur `0` (défaut) : l'adresse du pair fait foi, et une requête qui porte `X-Forwarded-For` ou `X-Real-IP` est refusée sur un blob filtré, puisque l'instance ne sait pas qui appelle. Valeur `n > 0` : la n-ième adresse de `X-Forwarded-For` en partant de la droite. Une instance derrière un routeur doit la déclarer, sinon les blobs filtrés y sont inutilisables (§20.3).
+
+**Cette garantie de défaut vaut pour toute variable optionnelle lue par le serveur, pas seulement celles de ce tableau** : `FGP_EGRESS_ALLOW_PRIVATE` absente vaut classification des destinations active, `FGP_TRUSTED_PROXY_HOPS` absente vaut `X-Forwarded-For` ignoré pour les logs et refus des requêtes forwardées sur un blob filtré par IP, et ainsi pour chaque variable non requise. Toute lecture passe par `readEnv`/`readEnvFlag`/`readEnvInt` (`src/env.ts`), seul lecteur d'environnement du code serveur, et le registre `ENV_NAMES` du même module est la source de vérité des noms lus. Le runtime ne peut pas refuser l'accès à un nom : une variable est positionnée, ou elle est absente et son défaut sûr s'applique. Il n'existe donc aucun chemin par lequel une instance basculerait silencieusement vers un comportement moins strict. Seule `FGP_SALT` est requise ; sa lecture manquante fait échouer la requête plutôt que de retomber sur un défaut (cf. §8.2, §10).
 
 ### 14.13 Copy UI `/logs`
 
@@ -1929,6 +2048,66 @@ data: {}
 | 414 | `blob_too_large` | Blob > 4 KB | « Blob trop volumineux. » |
 
 L'UI lit `error` pour router l'affichage.
+
+#### Refus d'origine à l'ouverture du flux (page `/logs`, v6)
+
+Quand `/logs/stream` répond `403 ip_forbidden`, la page ne rend jamais « Erreur 403 ip_forbidden » brut. La personne qui lit est celle qui consulte ses propres journaux : sa clé est bonne, son adresse est en cause, et le texte le dit sans qu'elle ouvre la documentation. Le message serveur distingue deux cas (§20.5), la page en affiche deux textes, pas un.
+
+| Cas | Texte |
+|-----|-------|
+| Adresse établie, hors liste (message serveur `Request from {ip} is not allowed`) | « Ce n'est pas un problème de clé : votre adresse n'est pas autorisée à lire les journaux de ce blob. L'instance vous voit en tant que `{ip}`. Lisez-les depuis une adresse de la liste du blob, ou générez un nouveau blob avec la case « Lire ces journaux depuis n'importe quelle adresse » cochée dans l'onglet Logs. » |
+| Adresse non établie (message serveur `Request source address could not be established`) | « Ce n'est pas un problème de clé : l'instance n'a pas pu établir d'où vous appelez, donc elle refuse de vous servir ces journaux. La cause est dans sa configuration : son opérateur doit régler `FGP_TRUSTED_PROXY_HOPS` (le déclarer, ou le baisser s'il l'est déjà au-delà du nombre réel de proxys). En attendant, vous pouvez générer un nouveau blob avec la case « Lire ces journaux depuis n'importe quelle adresse » cochée : elle lève ce contrôle pour les journaux. » |
+
+La page distingue les deux cas par le message serveur et ne retombe pas sur le premier par défaut : annoncer « votre adresse n'est pas autorisée » à quelqu'un dont l'adresse n'a jamais pu être lue l'enverrait modifier une liste qui n'est pas en cause. Ce n'est pas un état « réessayez » : aucun des deux ne se corrige en rouvrant le flux.
+
+#### Origine non résolue dans la page `/logs` (v6)
+
+Structure et mise en page : `docs/design/ip-filtering-ui.md` §12 (cellule neutre dans chaque entrée, une bannière unique au-dessus de la liste, aucun avertissement par ligne). Ce qui suit fixe les textes, et corrige un point du design : **les deux causes d'une origine non résolue appellent des corrections opposées**, donc elles ne partagent ni leur bannière ni leur explication. Un texte commun prescrirait à l'opérateur qui a sur-déclaré ses sauts d'en déclarer davantage, et le diagnostic deviendrait la panne.
+
+**Les deux causes, portées par un champ de l'entrée.** L'entrée de journal porte, à côté de l'`ipPrefix` omis, un champ de cause optionnel à deux valeurs, omis quand l'origine est établie (§14.6). Nom définitif fixé par l'implémentation.
+
+| Cause | Quand | Correction |
+|-------|-------|------------|
+| **A. En-tête de provenance sans saut déclaré** | `FGP_TRUSTED_PROXY_HOPS` à `0` (ou absente) et la requête porte `X-Forwarded-For` ou `X-Real-IP` | Déclarer les sauts : positionner la variable au nombre de proxys de confiance |
+| **B. Liste `X-Forwarded-For` insuffisante** | `FGP_TRUSTED_PROXY_HOPS` supérieure à `0` et `X-Forwarded-For` absent, illisible ou plus court que le nombre de sauts | Baisser la variable au nombre réel de proxys, ou faire poser l'en-tête par le proxy |
+
+**Cellule** (texte unique, sans explication, valable pour les deux causes) : « origine non résolue ».
+
+**Bannière, cause A.**
+
+| Variante | Titre | Corps |
+|----------|-------|-------|
+| Quelques entrées | « Origine non résolue pour {k} entrées sur {n}. » | « Ces requêtes portaient un en-tête `X-Forwarded-For` ou `X-Real-IP` alors qu'aucun saut de proxy n'est déclaré : l'instance ne devine pas qui appelle et n'enregistre aucune adresse. Si seules quelques requêtes sont concernées, un appelant a peut-être ajouté ces en-têtes lui-même et il n'y a rien à corriger. Si toutes le sont, l'opérateur doit positionner `FGP_TRUSTED_PROXY_HOPS` au nombre de proxys de confiance devant l'instance (`1` sur Scalingo). » |
+| Toutes les entrées | « Origine non résolue pour toutes les entrées affichées. » | « L'instance reçoit des en-têtes `X-Forwarded-For` ou `X-Real-IP` sans saut de proxy déclaré, donc elle ne sait pas qui appelle et n'enregistre aucune adresse. Cause la plus courante : un routeur ou un reverse proxy devant l'instance. L'opérateur doit positionner `FGP_TRUSTED_PROXY_HOPS` au nombre de proxys de confiance (`1` sur Scalingo). Si vous n'êtes pas l'opérateur, transmettez-lui ce message. » |
+
+**Bannière, cause B.**
+
+| Variante | Titre | Corps |
+|----------|-------|-------|
+| Quelques entrées | « Origine non résolue pour {k} entrées sur {n}. » | « Ces requêtes sont arrivées avec un `X-Forwarded-For` absent, illisible ou plus court que le nombre de sauts déclarés par `FGP_TRUSTED_PROXY_HOPS` : l'instance n'enregistre aucune adresse plutôt qu'une adresse que l'appelant aurait pu écrire. Si seules quelques requêtes sont concernées, elles ne sont pas passées par le proxy déclaré et il n'y a rien à corriger. Si toutes le sont, ne déclarez pas davantage de sauts, déclarez-en moins : la variable ne doit pas dépasser le nombre réel de proxys de confiance. Un proxy qui écrit lui-même une valeur invalide dans `X-Forwarded-For` produit le même symptôme : vérifiez-le avant de baisser une valeur déjà juste. » |
+| Toutes les entrées | « Origine non résolue pour toutes les entrées affichées. » | « `FGP_TRUSTED_PROXY_HOPS` déclare plus de sauts que n'en comptent les requêtes reçues : `X-Forwarded-For` est absent, illisible ou trop court, donc l'instance n'enregistre aucune adresse. L'opérateur doit ramener la variable au nombre réel de proxys de confiance, sans l'augmenter, ou vérifier que le proxy pose bien `X-Forwarded-For` et qu'il n'y écrit pas de valeur invalide : dans ce cas, baisser une valeur déjà juste ne change rien. Si vous n'êtes pas l'opérateur, transmettez-lui ce message. » |
+
+**Les deux causes dans le même flux.** Le tampon est local au processus et la variable est fixée pour sa durée de vie : un serveur ne met jamais les deux causes dans le même tampon. Le seul chemin vers le mixte est une reconnexion du client servie par une autre instance configurée différemment, dont les entrées s'ajoutent côté navigateur à celles de la précédente. Ce cas n'a pas de texte dédié. La bannière affichée est celle de la cause de l'entrée sans origine **la plus récente**, parce qu'elle reflète la configuration en vigueur, et son compteur ne compte que les entrées de cette cause. Une ligne en fin de bannière dénombre les autres :
+
+| Élément | Texte |
+|---------|-------|
+| Ligne ajoutée à la bannière affichée | « {m} autre(s) entrée(s) ont une cause différente et ne sont pas comptées ici. » |
+
+Les entrées de l'autre cause gardent leur cellule « origine non résolue ».
+
+**Troisième situation, sans cause : aucune adresse de pair lisible.** Ni en-tête de provenance reçu ni saut déclaré : l'instance n'a simplement aucune adresse de pair à lire. Elle n'émet aucune cause et la page n'affiche **aucune bannière**, seulement la cellule « origine non résolue ». La ranger dans la cause A ferait prescrire de déclarer des sauts alors que cela ne corrigerait rien, et l'interface se tait plutôt que de deviner une cause qu'elle ne connaît pas. Le cas est très rare, inobservable derrière un serveur réel, et ne mérite pas plus de texte.
+
+**Entrée de refus d'origine** (§20.8). Elle se reconnaît au **code d'erreur FGP** de l'entrée (`ip_forbidden`, présent seulement pour une réponse du proxy, §14.6), jamais au seul status : un `403` avec une adresse peut tout aussi bien venir de l'API cible, et libeller un refus de l'amont comme un refus d'origine accuserait l'appelant d'une faute qu'il n'a pas commise. Le libellé est ensuite décliné par la cause de l'entrée :
+
+| Cas | Libellé |
+|-----|---------|
+| Code `ip_forbidden`, origine établie | « Refusé : origine hors liste » |
+| Code `ip_forbidden`, origine non établie, cause A | « Refusé : origine non résolue, en-tête de provenance reçu » |
+| Code `ip_forbidden`, origine non établie, cause B | « Refusé : origine non résolue, `X-Forwarded-For` à vérifier » |
+| Code `ip_forbidden`, origine non établie, sans cause | « Refusé : origine non résolue » |
+| Entrée `403` sans code FGP | aucun libellé de refus d'origine : c'est une réponse de l'API cible |
+
+**Le libellé désigne où regarder, il ne tranche pas la cause.** Sur une ligne de journal, l'opérateur lit le libellé et pas la bannière. Un libellé qui affirmerait « sauts sur-déclarés » enverrait baisser une valeur peut-être juste, alors que la bannière B reconnaît qu'un proxy qui ne pose pas `X-Forwarded-For`, ou qui y écrit une valeur invalide, produit le même symptôme. Pour la cause A, « sauts non déclarés » aurait la même faute : un appelant qui ajoute lui-même ces en-têtes produit le même cas, sans rien à corriger côté instance. Le libellé A dit donc le fait (un en-tête de provenance a été reçu), le libellé B nomme l'en-tête à examiner, et la nuance complète et la correction vivent dans la bannière.
 
 ---
 
@@ -2226,8 +2405,9 @@ Ce qui est observable côté client :
 - **413 `payload_too_large`** sur `/api/*` au-delà du plafond de la route, et sur le proxy au-delà de 512 Ko de corps quand un body filter ou la capture detailed est actif.
 - **Le streaming du corps proxy est préservé** quand aucun body filter ni capture detailed n'est actif : les gros uploads à travers le proxy continuent de passer sans être mis en mémoire. C'est une propriété du proxy transparent qu'il ne fallait pas perdre en posant la limite au mauvais endroit.
 - **400 `unsupported_regex`** quand une regex du blob sort du dialecte autorisé.
+- **403 `ip_forbidden`** avant toute lecture du corps quand l'adresse source est hors de l'allowlist du blob (v6, §20). Le plafond est de 16 préfixes, vérifié à la génération et au déchiffrement.
 - **Un paramètre de query répété au-delà du plafond d'occurrences fait échouer le scope qui le filtre** (v5, §19.4) : 4 occurrences pour un filtre qui contient une regex à n'importe quelle profondeur, 64 pour les autres. Même code `scope_denied` que tout autre refus de scope. Contrairement aux autres limites de cette liste, celle-ci ne dépend d'aucune donnée du blob : elle porte sur la requête de l'appelant, pas sur ce que l'auteur du blob a écrit.
-- **Une variable d'environnement optionnelle absente retombe sur son défaut, et ce défaut est sûr** : classification des destinations active (`FGP_EGRESS_ALLOW_PRIVATE`), `X-Forwarded-For` ignoré (`FGP_TRUSTED_PROXY_HOPS`), feature `/logs` désactivée. Le runtime ne refuse l'accès à aucun nom, donc l'absence est le seul cas à traiter (§14.12).
+- **Une variable d'environnement optionnelle absente retombe sur son défaut, et ce défaut est sûr** : classification des destinations active (`FGP_EGRESS_ALLOW_PRIVATE`), `X-Forwarded-For` ignoré dans les logs et requête forwardée refusée sur un blob filtré par IP (`FGP_TRUSTED_PROXY_HOPS`, §20.3), feature `/logs` désactivée. Le runtime ne refuse l'accès à aucun nom, donc l'absence est le seul cas à traiter (§14.12).
 
 ### 18.6 Limitation de débit : hors de l'application, et pourquoi
 
@@ -2398,3 +2578,119 @@ Trois éléments du produit affirmaient, avant v5, une non-contrainte universell
 - **Pas de contrainte croisée entre paramètres.** Un `queryFilter` évalue un paramètre indépendamment des autres ; il n'existe pas de condition du type « si `status=deleted` alors `confirm` doit valoir `true` ». Une telle règle demanderait un langage de contrainte plus riche que l'union `ObjectValue`, hors périmètre de cette feature.
 - **Pas de décodage applicatif au-delà du décodage standard de la query string.** Un paramètre encodé en JSON dans sa valeur (`?filter=%7B%22a%22%3A1%7D`) est comparé comme une chaîne brute après décodage percent standard, jamais re-parsé.
 - **Pas de correction du différentiel de parseur sur le point-virgule** (§19.10). Documenté comme limite connue, au même titre que le rebinding DNS l'est en §13 : une limite écrite est un choix, la même limite non écrite est une découverte pour l'auditeur suivant.
+
+---
+
+## 20. Filtrage IP (v6)
+
+Cette section spécifie le champ `ipFilters` annoncé en §6.1. Le design est arrêté : une allowlist de préfixes CIDR à la racine du blob, une confiance dans l'adresse source qui se décide sur la configuration de l'instance, un refus plutôt qu'une autorisation dans le doute. L'ADR-0012 porte le raisonnement, cette section le comportement observable.
+
+### 20.1 Ce que ça résout
+
+Le cas d'usage réel est « ce token ne vaut que depuis mes runners CI » (US-12), pas « ce chemin depuis ce /24 ». Un blob qui fuit (log de CI, dépôt, capture d'écran) reste protégé par sa clé client, mais pas par l'endroit d'où il est utilisé. `ipFilters` ajoute cette contrainte : le blob devient inutilisable hors des adresses prévues, même avec la bonne clé.
+
+**Forme.** `ipFilters?: string[]` à la racine du blob, pas sur un `ScopeEntry` : la contrainte porte sur qui appelle, pas sur ce qu'il appelle. `POST /api/generate` accepte le même champ `ipFilters` dans sa requête.
+
+**Champ absent ou tableau vide : aucune contrainte.** La rétrocompatibilité est totale, aucun blob existant n'est touché. Comme pour `queryFilters: []` (§19.7), la sérialisation omet le champ plutôt que d'écrire un tableau vide, et un tableau vide n'impose aucun plancher de version.
+
+**Portée.** La liste vaut pour tout le blob et ses deux consommateurs : la route proxy `/{blob}/*` et le stream de journaux `/logs/stream`. Ce dernier peut être dispensé par le champ `logs.allowAnyOrigin` du blob (§20.8).
+
+**Version.** Un `ipFilters` non vide impose le plancher **v6** (`v >= 6`), nouvel axe de la règle de §6.1 : on retient le maximum des planchers, jamais une égalité. Un `v` sous-déclaré face à des `ipFilters` réellement présents est refusé au déchiffrement, exactement la symétrie de `queryFilters` pour la v5 (§19.7). Un proxy antérieur refuse un blob v6 (§6.2).
+
+### 20.2 Format et validation
+
+Chaque entrée est un **préfixe CIDR**, IPv4 (`203.0.113.0/24`) ou IPv6 (`2001:db8::/32`), longueur de préfixe obligatoire dans le blob. Pas de hostname, pas de regex, pas de liste d'adresses nues, pas de plage `a-b`.
+
+**Règles, vérifiées à la génération (message actionnable, §12.15) et au déchiffrement (blob refusé)**, parce que le salt étant public, une règle qui ne vivrait qu'au formulaire ne protégerait personne contre un blob forgé à la main :
+
+- 16 entrées au maximum (`docs/limits.md` §13).
+- Chaque entrée est un CIDR syntaxiquement valide. L'IPv6 accepte la forme compressée `::` et les majuscules, mais pas d'identifiant de zone (`%eth0`).
+- Les bits situés au-delà de la longueur du préfixe sont nuls : `203.0.113.7/24` est refusé avec la suggestion `203.0.113.0/24`. Une entrée de ce type est presque toujours une erreur de saisie, et masquer en silence autoriserait plus que ce que l'auteur a écrit.
+- La longueur `/0` est refusée : elle équivaut à aucune contrainte sur sa famille, donc un filtre qui a l'air de contraindre sans le faire.
+- Un préfixe IPv6 mappé IPv4 (`::ffff:203.0.113.0/120`) est refusé : la normalisation de l'adresse source (§20.4) rend cette écriture inutile, l'auteur écrit le préfixe IPv4.
+- Pas de doublon exact.
+
+Ce qui est refusé à la génération pour un message actionnable (`400 invalid_ip_filter`) est refusé au déchiffrement par un rejet du blob, sans message détaillé, comme les autres plafonds.
+
+**Une adresse seule** n'est pas un CIDR : l'UI propose `…/32` ou `…/128` via son bouton d'ajout (§12.15), le blob ne porte jamais d'adresse nue.
+
+### 20.3 Quelle adresse source fait foi : la doctrine de confiance
+
+C'est le point que l'opérateur doit comprendre. **L'adresse retenue se décide sur la configuration de l'instance (`FGP_TRUSTED_PROXY_HOPS`), jamais sur la bonne foi de l'appelant.** Un en-tête de provenance est écrit par celui qui envoie la requête, sauf si un proxy de confiance l'a réécrit : sans savoir combien de proxys sont de confiance, l'adresse déclarée n'est pas une adresse, c'est une opinion.
+
+| Configuration de l'instance | Requête | Adresse retenue |
+|-----------------------------|---------|-----------------|
+| `FGP_TRUSTED_PROXY_HOPS = 0` | ni `X-Forwarded-For` ni `X-Real-IP` | **L'adresse du pair.** FGP auto-hébergé en direct : c'est le cas simple et il le reste |
+| `FGP_TRUSTED_PROXY_HOPS = 0` | l'un des deux en-têtes est présent, même vide | **Aucune : la requête est refusée.** Soit un proxy non déclaré se trouve devant l'instance, soit l'appelant tente de se maquiller. Dans les deux cas l'instance ne sait pas qui appelle |
+| `FGP_TRUSTED_PROXY_HOPS = n > 0` | `X-Forwarded-For` assez long | **La n-ième adresse de `X-Forwarded-For` en partant de la droite**, jamais la première : la partie gauche est écrite par l'appelant, la partie droite par l'infrastructure |
+| `FGP_TRUSTED_PROXY_HOPS = n > 0` | `X-Forwarded-For` absent, ou de moins de n entrées | **Aucune : la requête est refusée** |
+
+Une adresse retenue qui n'est pas une adresse IP valide (valeur forgée, port accolé, texte libre) vaut **aucune adresse** : refus.
+
+**Une seule résolution, pour le filtre et pour les journaux.** Le filtrage IP et l'IP capturée par `/logs` (`src/logs/ip.ts`) utilisent la même fonction, pour qu'une même requête ne soit jamais désignée par deux adresses différentes. Avant v6, la résolution des logs retombait, avec hops supérieur à 0, sur `X-Real-IP` puis sur l'adresse du pair quand `X-Forwarded-For` était absent ou trop court, et, à 0, elle ignorait simplement les en-têtes. Cette tolérance est supprimée : une IP approximative dans un journal est lue comme une preuve (ADR-0009 §5), et pour un contrôle d'accès elle serait un trou, `X-Real-IP` étant écrit par l'appelant tant que le proxy ne le réécrit pas, et l'adresse du pair d'un proxy étant celle de l'infrastructure. `X-Real-IP` n'est jamais consulté quand `FGP_TRUSTED_PROXY_HOPS > 0`, et l'adresse du pair n'est jamais le repli.
+
+**Conséquences pour les journaux, deux changements distincts.**
+
+1. **La résolution ne retombe plus sur un repli.** Quand l'adresse ne peut pas être établie (hops à 0 avec un en-tête de provenance, `X-Forwarded-For` absent ou trop court, valeur invalide), l'entrée de journal n'a pas d'adresse. La capture elle-même n'est jamais refusée : seul le filtre refuse. La n-ième adresse de droite quand l'en-tête est assez long ne change pas.
+2. **Rupture du schéma SSE : `ipPrefix` devient optionnel et est omis**, là où il valait une chaîne vide. Une chaîne vide se confondait avec ce que `truncateIp` rend sur une adresse invalide : un consommateur ne pouvait pas distinguer une origine absente d'une origine illisible. Tout client du flux `/logs/stream` qui lit `ipPrefix` doit tolérer son absence, la page `/logs` comprise. Même doctrine que les champs `queryParamNames` de v5 (§19.8) : absent plutôt que vide, mais ici sur un champ qui existait déjà, donc une rupture et non un ajout.
+3. **Ajout au schéma SSE : un champ de cause**, optionnel, omis quand l'origine est établie, à deux valeurs : en-tête de provenance reçu sans saut déclaré, ou `X-Forwarded-For` absent, illisible ou plus court que les sauts déclarés. Il permet à la page `/logs` de prescrire la bonne correction, car les deux sont opposées (déclarer des sauts, ou en déclarer moins). Additif, comme les champs de v5 : un client qui ne le lit pas continue de fonctionner.
+4. **Ajout au schéma SSE : le code d'erreur FGP de l'entrée**, optionnel, présent seulement quand la réponse vient du proxy. C'est la distinction que `X-FGP-Source` porte sur la réponse HTTP depuis l'ADR-0006 et que le journal ne portait pas. Ce n'est pas une pièce du filtrage IP mais un gain général : **tous les refus de FGP deviennent identifiables dans le journal** (`scope_denied`, `token_expired`, `target_forbidden`…), au lieu de se confondre avec le même status renvoyé par l'API cible. Additif.
+
+**Le prix, assumé.** Sur une instance mal configurée, n'importe qui peut ajouter un `X-Forwarded-For` bidon et faire refuser un blob légitime : c'est un déni de service sur son propre accès. C'est voulu. Cela pousse l'opérateur à déclarer ses sauts, et c'est préférable à un filtre qui autoriserait le monde entier parce que l'adresse du routeur de l'hébergeur figure dans la liste. Un filtre doit se tromper en refusant.
+
+**Ce que ça impose à l'opérateur.** Derrière un routeur ou un répartiteur de charge (Scalingo, un reverse proxy), déclarer `FGP_TRUSTED_PROXY_HOPS` au nombre exact de proxys, sans quoi tout blob filtré est refusé. Sur Scalingo, c'est `1` (`docs/scalingo-deploy.md`). Déclarer un nombre trop élevé est dangereux : la n-ième adresse de droite redevient alors une adresse écrite par l'appelant.
+
+### 20.4 Comparaison
+
+- L'adresse retenue est normalisée avant comparaison. Une adresse IPv4 mappée en IPv6 (`::ffff:203.0.113.7`) est ramenée à son IPv4 (`203.0.113.7`).
+- Une adresse IPv4 n'est comparée qu'aux préfixes IPv4, une IPv6 qu'aux préfixes IPv6. Une famille absente de la liste n'autorise rien : une liste `203.0.113.0/24` refuse tout appelant IPv6.
+- L'appelant est autorisé si au moins **un** préfixe contient son adresse (OU entre entrées).
+- Aucune résolution DNS dans ce contrôle. C'est la raison pour laquelle le hostname est exclu : il mettrait une résolution dans le chemin chaud et un TOCTOU dans un contrôle d'accès.
+- Les adresses de traduction (NAT64, 6to4, Teredo) ne sont pas dépliées : un appelant qui arrive par l'un de ces préfixes est comparé tel quel.
+
+### 20.5 Contrat d'erreur et placement
+
+**`403 ip_forbidden`**, `X-FGP-Source: proxy`, shape `{error, message}`.
+
+| Cas | Message |
+|-----|---------|
+| Adresse établie, hors liste | `Request from {ip} is not allowed` |
+| Adresse non établie (en-tête de provenance sans proxy déclaré, `X-Forwarded-For` insuffisant, valeur invalide) | `Request source address could not be established` suivi, quand le pair est connu **et public**, de ` (peer {ip})` |
+
+**Le message donne l'adresse vue par le proxy, jamais le contenu de la liste.** L'appelant derrière un NAT ne connaît pas l'adresse vue, c'est elle qu'il doit fournir à l'auteur du blob.
+
+**L'adresse du pair n'est jointe au second message que si elle est publique** : pour un appelant anonyme, une adresse privée, de boucle locale ou de lien local divulguerait l'adressage interne de l'hébergeur sans rien lui apprendre d'utile. Sinon le message se termine sans mention du pair. La configuration du blob (plages autorisées, nombre d'entrées) ne fuit pas : un appelant hors liste n'apprend rien sur qui est autorisé. Pour le second cas, la raison est dite en classe (« non établie ») sans détailler la configuration de l'instance.
+
+**Placement dans le flow** (§8.4) : après la vérification du TTL, avant la validation du mode d'auth, et surtout **avant la lecture bornée du corps**. Un appelant hors liste ne fait pas bufferiser 512 Ko, ne déclenche aucune résolution DNS ni aucun appel vers Scalingo. Le contrôle est une comparaison d'entiers, mesuré à 13,6 µs dans le pire cas (16 préfixes IPv6 en /128, appelant refusé) et 0,95 µs dans le cas courant, contre 10,5 ms pour la dérivation PBKDF2 sur la même machine, soit un rapport de 1 à 770 (`docs/limits.md` §13.4).
+
+**Le contrôle s'applique à la route proxy `/{blob}/*` et à `/logs/stream` (§20.8).** Il ne porte ni sur `/api/*`, ni sur la page `/logs`, ni sur `/logs/health`.
+
+### 20.6 Hors périmètre, écartés
+
+- **Granularité par scope.** `ipFilters` vaut pour tout le blob.
+- **Filtrage sur un en-tête fourni par l'appelant** (un `X-Client-Id` custom, par exemple) : déclaratif, donc sans aucune garantie.
+- **Allowlist des en-têtes transmis à l'amont** : un axe distinct, sans lien avec l'adresse source.
+- **Hostname dans la liste**, **regex sur une chaîne d'IP** : voir §20.2 et §20.4.
+
+### 20.7 Observabilité et non-effets
+
+- La page de configuration affiche l'adresse que le serveur voit pour le visiteur et dit pourquoi elle ne peut pas la donner quand c'est le cas (§12.15). Cette adresse n'est pas celle d'un runner CI : elle sert à renseigner un blob personnel ou à vérifier ce que l'instance voit.
+- Le testeur de scopes (§12.5) et le test de bout en bout ne vérifient pas le filtre IP, et l'UI le dit.
+- `/api/decode` et le partage de configuration (`?c=`) ne redactent pas `ipFilters` : des plages d'adresses ne sont pas un secret d'authentification. Un blob partagé reproduit donc le filtre de l'original.
+
+### 20.8 Le stream de journaux et sa dispense
+
+Le blob a deux consommateurs. Un filtre qui n'en couvre qu'un serait une porte dérobée documentée : un porteur du blob et de la clé situé hors de la liste lirait les journaux, corps `detailed` compris, puisque c'est précisément cette clé qui les déchiffre. `/logs/stream` applique donc le même contrôle que la route proxy, avec la même résolution (§20.3) et le même refus `403 ip_forbidden` (shape `{error, message}`, `X-FGP-Source: proxy`, mêmes deux messages que §20.5).
+
+**Placement.** Après le déchiffrement du blob et le contrôle `logs.enabled`, avant le contrôle de conflit de stream et avant le flush du ring buffer : un appelant hors liste n'occupe pas l'emplacement unique de stream du blob, et ne reçoit aucune entrée.
+
+**La dispense : `logs.allowAnyOrigin?: boolean`.** Le besoin est réel : restreindre son token à ses runners et lire ses journaux depuis son poste, qui n'est pas dans la liste. Quatre propriétés :
+
+- **Absent ou `false`, le stream suit la liste.** À `true`, il accepte toute origine. Le nom dit ce que le champ ouvre : son absence retombe du côté fermé, comme `FGP_EGRESS_ALLOW_PRIVATE`. Un champ nommé `ipFiltered` aurait eu `true` pour valeur sûre, et un générateur qui l'omet aurait ouvert le stream en silence.
+- **À `true`, la dispense saute la résolution de l'origine en entier**, y compris le refus de l'origine non établie. Refuser une consultation déclarée ouverte à toute origine parce qu'on ignore d'où elle vient n'aurait pas de sens. L'authentification du stream est inchangée : le blob et la clé restent exigés.
+- **Aucun plancher de version propre.** L'objet `logs` est décorrélé de la version du blob (ADR-0007), et le drapeau est sans effet sans `ipFilters`, qui porte déjà le plancher v6.
+- **Non émis à la génération quand la liste est vide.**
+
+**Le refus est journalisé quand la feature logs est active sur le blob** (`logs.enabled`). C'est le signal qu'un blob circule hors de son périmètre, et l'opérateur doit le voir dans ses propres journaux : le refus d'origine y apparaît comme n'importe quel refus du proxy, status 403, et l'origine non établie y apparaît sans adresse (§20.3). Le blob dont les logs sont désactivés ne journalise rien, comme partout ailleurs.
+
+La dispense ne concerne que `/logs/stream`. Elle n'ouvre jamais la route proxy, qui suit toujours la liste.

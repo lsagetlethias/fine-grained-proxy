@@ -1,7 +1,7 @@
 import { test } from "node:test";
 
 import { assertEquals } from "../_assert.ts";
-import { extractClientIp, truncateIp } from "../../src/logs/ip.ts";
+import { truncateIp } from "../../src/logs/ip.ts";
 
 test("AC-19.4: IPv4 is truncated to /24 by zeroing the last octet", () => {
   assertEquals(truncateIp("203.0.113.42"), "203.0.113.0/24");
@@ -14,38 +14,12 @@ test("AC-19.5: IPv6 is truncated to /48 keeping only the first 3 groups", () => 
   assertEquals(truncateIp("fe80::1"), "fe80:0:0::/48");
 });
 
-test("AC-19.4: invalid or empty IP returns empty string", () => {
+test("AC-61.3: invalid or empty IP returns empty string", () => {
   assertEquals(truncateIp(""), "");
   assertEquals(truncateIp("not-an-ip"), "");
   assertEquals(truncateIp("1.2.3"), "");
 });
 
-// --- ADR-0009 §5 : provenance de l'IP ---
-
-function hdrs(map: Record<string, string>) {
-  return { get: (n: string) => map[n.toLowerCase()] ?? null };
-}
-
-test("AC-45.8: a 0 saut, X-Forwarded-For est ignore au profit de remoteAddr", () => {
-  delete process.env.FGP_TRUSTED_PROXY_HOPS;
-  assertEquals(
-    extractClientIp(hdrs({ "x-forwarded-for": "1.2.3.4" }), "198.51.100.7"),
-    "198.51.100.7",
-  );
-});
-
-test("AC-45.9: a 1 saut, la n-ieme en partant de la droite est retenue", () => {
-  process.env.FGP_TRUSTED_PROXY_HOPS = "1";
-  assertEquals(
-    extractClientIp(hdrs({ "x-forwarded-for": "1.2.3.4, 203.0.113.7" }), "10.0.0.1"),
-    "203.0.113.7",
-  );
-  delete process.env.FGP_TRUSTED_PROXY_HOPS;
-});
-
-test("AC-45.10: a 1 saut avec une liste d'un seul element forge, retombe sur remoteAddr", () => {
-  process.env.FGP_TRUSTED_PROXY_HOPS = "1";
-  assertEquals(extractClientIp(hdrs({ "x-forwarded-for": "1.2.3.4" }), "198.51.100.7"), "1.2.3.4");
-  assertEquals(extractClientIp(hdrs({ "x-forwarded-for": "" }), "198.51.100.7"), "198.51.100.7");
-  delete process.env.FGP_TRUSTED_PROXY_HOPS;
-});
+// La resolution de l'origine a quitte ce module pour src/net/client-ip.ts : ses tests vivent
+// dans tests/testu/net/client-ip.test.ts, et les derivations du journal qui en dependent
+// dans tests/testu/logs-origin.test.ts. Ne garder ici que la troncature.

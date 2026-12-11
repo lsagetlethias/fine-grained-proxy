@@ -371,6 +371,23 @@
   - Recette manuelle du mode Scalingo Database API (follow-up de longue date, toujours ouvert)
   - Tests e2e toujours reportés, le trou est désormais visible dans chaque run par un `todo`
 
+## 2026-12-08 : Filtrage IP d'un blob, specs et documentation (PO)
+
+- **Changements** :
+  - `docs/specs.md` passe en 6.0 : nouvelle section 20 (filtrage IP, doctrine de confiance de l'adresse source, comparaison, contrat d'erreur, hors périmètre), US-12, copy UI en 12.15, `ip_forbidden` dans les tables d'erreurs et l'ordre de vérification (§8.4), `invalid_ip_filter` à la génération, plancher v6 dans §6.1, §6.2 et §6.5, rôle de contrôle d'accès de `FGP_TRUSTED_PROXY_HOPS` en §14.12
+  - `docs/limits.md` : section 13 (16 entrées, 64 caractères, formes refusées) et trois lignes dans le tableau récapitulatif
+  - `docs/changelog.md`, `README.md` et `docs/scalingo-deploy.md` : le rôle de `FGP_TRUSTED_PROXY_HOPS` n'est plus seulement la journalisation
+  - `src/routes/llms.ts` : section filtrage IP et code `ip_forbidden` (texte uniquement)
+- **Décisions** (design arrêté par le lead avec l'utilisateur) :
+  - `ipFilters` à la racine du blob, allowlist CIDR v4 et v6, plancher v6, absent ou vide égale aucune contrainte
+  - L'adresse source se décide sur la configuration de l'instance : hops à 0 sans en-tête de provenance, le pair ; hops à 0 avec en-tête, refus ; hops au-dessus de 0, n-ième de `X-Forwarded-For` en partant de la droite
+  - Refus dans le doute, au prix d'un déni de service possible sur une instance mal configurée, assumé
+  - Contrôle après le TTL, avant la validation d'auth et la lecture du corps
+- **Arbitrages du lead intégrés** : résolution stricte unique pour le filtre et les journaux (les journaux perdent leur repli, **Breaking** au changelog), contrôle étendu à `/logs/stream` avec dispense `logs.allowAnyOrigin` (ADR-0012 D10), code `invalid_ip_filter`, adresse du visiteur rendue côté serveur sans route `/api`, pas de redaction d'`ipFilters`
+- **Copy et schéma ajoutés en cours de lot** : cellule et deux bannières `/logs` par cause (libellés qui désignent où regarder sans trancher la cause), message de refus d'origine sur `/logs`, trois ajouts au schéma SSE (champ de cause, code d'erreur FGP, `ipPrefix` omis), mesure du coût du filtre (13,6 µs au pire contre 10,5 ms de PBKDF2)
+- **ADR** : ADR-0012 (écrit par le lead)
+- **Prochaines étapes** : recette navigateur de la page `/logs` et de la section filtrage IP, `CLAUDE.md` à mettre à jour par le lead
+
 ## 2026-12-11 : Body filters sur les requêtes DELETE
 
 - **Changements** :

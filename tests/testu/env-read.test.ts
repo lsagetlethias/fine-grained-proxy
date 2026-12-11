@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { assertEquals } from "../_assert.ts";
 import { readEnv, readEnvFlag, readEnvInt } from "../../src/env.ts";
 import { readLogsConfig } from "../../src/logs/config.ts";
-import { trustedProxyHops } from "../../src/logs/ip.ts";
+import { trustedProxyHops } from "../../src/net/client-ip.ts";
 
 function withEnv(name: "FGP_LOGS_BUFFER_NETWORK" | "FGP_TRUSTED_PROXY_HOPS", value: string | null) {
   if (value === null) delete process.env[name];

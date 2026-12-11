@@ -231,6 +231,51 @@ export function LogsPanel() {
         </span>
       </div>
 
+      <fieldset
+        id="logs-origin"
+        class="space-y-2 border-t border-gray-200 pt-4 dark:border-gray-700"
+      >
+        <legend class="sr-only">Origine autoris&eacute;e pour consulter les journaux</legend>
+
+        <label id="logs-any-origin-label" class="flex items-start gap-3 cursor-pointer opacity-50">
+          <input
+            type="checkbox"
+            id="logs-any-origin"
+            class="peer sr-only"
+            disabled
+            aria-describedby="logs-any-origin-help logs-any-origin-note"
+          />
+          <span
+            class="relative inline-block h-5 w-9 shrink-0 rounded-full bg-gray-300 transition-colors peer-checked:bg-fgp-600 peer-focus-visible:ring-2 peer-focus-visible:ring-fgp-500 peer-focus-visible:ring-offset-2 dark:bg-gray-600 dark:peer-checked:bg-fgp-500 dark:peer-focus-visible:ring-offset-gray-900 after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4"
+            aria-hidden="true"
+          ></span>
+          <div class="flex-1">
+            <span class="font-medium text-gray-900 dark:text-gray-100">
+              Lire ces journaux depuis n'importe quelle adresse
+            </span>
+            <p id="logs-any-origin-help" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              D&eacute;coch&eacute;e, la consultation des journaux suit la liste d'origines du blob.
+              Coch&eacute;e, elle est ouverte &agrave; toute origine qui d&eacute;tient le blob et
+              la cl&eacute;. Utile pour lire vos journaux depuis votre poste alors que le token ne
+              vaut que depuis vos runners.
+            </p>
+          </div>
+        </label>
+
+        <p
+          id="logs-any-origin-note"
+          data-state="no-list"
+          class="ml-12 flex items-start gap-1.5 text-xs text-gray-600 data-[state=open]:text-amber-800 data-[state=open-degraded]:text-amber-800 dark:text-gray-300 dark:data-[state=open]:text-amber-300 dark:data-[state=open-degraded]:text-amber-300"
+        >
+          <span data-note-icon hidden class="mt-0.5 shrink-0">
+            <AlertTriangleIcon />
+          </span>
+          <span data-note-text>Sans liste d'origines, cette option n'a aucun effet.</span>
+        </p>
+
+        <span id="logs-any-origin-status" class="sr-only" role="status" aria-live="polite"></span>
+      </fieldset>
+
       <hr class="border-gray-200 dark:border-gray-700" />
 
       <section>

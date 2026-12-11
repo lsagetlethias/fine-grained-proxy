@@ -25,7 +25,7 @@ Beaucoup d'APIs ne proposent pas de tokens a granularite fine. FGP permet de gen
 | `SCALINGO_AUTH_URL` | non | URL du service auth Scalingo | `https://auth.scalingo.com` |
 | `FGP_GITHUB_REPO` | non | Repo GitHub (`owner/name`) pour la resolution du SHA de build (utile pour les forks sans git) | auto-detecte via git remote ou `lsagetlethias/fine-grained-proxy` |
 | `FGP_EGRESS_ALLOW_PRIVATE` | non | **Interrupteur de developpement.** `1` desactive le refus des destinations non publiques. Voir l'avertissement ci-dessous. | off |
-| `FGP_TRUSTED_PROXY_HOPS` | non | Nombre de proxys de confiance en amont, pour lire `X-Forwarded-For`. `0` ignore l'en-tete et utilise l'adresse du pair | `0` |
+| `FGP_TRUSTED_PROXY_HOPS` | non | Nombre de proxys de confiance en amont, pour lire `X-Forwarded-For`. Sert aux logs et au controle d'acces du filtrage IP (proxy et `/logs/stream`). `0` utilise l'adresse du pair, et refuse sur un blob filtre toute requete portant `X-Forwarded-For` ou `X-Real-IP` | `0` |
 | `FGP_LOGS_ENABLED` | non | Kill switch feature `/logs` (`1` active les routes `/logs` + `/logs/stream` et la capture, sinon 404) | off |
 | `FGP_LOGS_BUFFER_NETWORK` | non | Taille du ring buffer network par blob | `50` |
 | `FGP_LOGS_BUFFER_DETAILED` | non | Taille du ring buffer detailed (body chiffre) par blob | `10` |
@@ -223,7 +223,7 @@ Toute reponse du proxy porte le header `X-FGP-Source` : `upstream` quand la repo
 
 ### Logs stream par blob (optionnel)
 
-Feature opt-in gatee par `FGP_LOGS_ENABLED=1`. Activee par blob via le champ `logs: { enabled, detailed }` (ajout non-cassant sur v3). La page `/logs` consomme un stream SSE (`/logs/stream`) scope au blob + cle client : network entries (methode, path, status, duree) en clair, body `detailed` chiffre AES-256-GCM cote serveur avec la cle client et dechiffre dans le navigateur (zero trust). Stockage in-memory (ring buffer par blob, purge apres inactivite). Voir [ADR-0007](docs/adr/0007-logs-stream-in-memory-opt-in.md).
+Feature opt-in gatee par `FGP_LOGS_ENABLED=1`. Activee par blob via le champ `logs: { enabled, detailed, allowAnyOrigin? }` (ajout non-cassant sur v3). Quand le blob porte `ipFilters`, le stream suit la meme liste, sauf `allowAnyOrigin: true`. La page `/logs` consomme un stream SSE (`/logs/stream`) scope au blob + cle client : network entries (methode, path, status, duree) en clair, body `detailed` chiffre AES-256-GCM cote serveur avec la cle client et dechiffre dans le navigateur (zero trust). Stockage in-memory (ring buffer par blob, purge apres inactivite). Voir [ADR-0007](docs/adr/0007-logs-stream-in-memory-opt-in.md).
 
 ## Scripts
 
@@ -258,7 +258,7 @@ Les scripts s'appellent aussi par `node --run <script>`, ce que font les scripts
 - [Criteres d'acceptation](docs/acceptance-criteria.md)
 - [Limites fonctionnelles body filters et auth structuree](docs/limits.md)
 - [Changelog](docs/changelog.md)
-- [Architecture Decision Records](docs/adr/), dont [ADR-0009 politique de sortie](docs/adr/0009-politique-de-sortie-du-proxy.md), [ADR-0010 limites de ressources](docs/adr/0010-politique-limites-ressources.md) et [ADR-0011 migration vers Node](docs/adr/0011-migration-deno-vers-node.md)
+- [Architecture Decision Records](docs/adr/), dont [ADR-0009 politique de sortie](docs/adr/0009-politique-de-sortie-du-proxy.md), [ADR-0010 limites de ressources](docs/adr/0010-politique-limites-ressources.md) et [ADR-0011 migration vers Node](docs/adr/0011-migration-deno-vers-node.md) et [ADR-0012 filtrage IP du blob](docs/adr/0012-filtrage-ip-du-blob.md)
 - [Guide deploiement Scalingo](docs/scalingo-deploy.md)
 
 ## License

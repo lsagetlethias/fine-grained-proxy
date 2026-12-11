@@ -143,6 +143,9 @@ Un AND sur zero conditions est trivialement vrai (vacuous truth). Ca revient a u
 | `queryFilter` par `param` (au sein d'un ScopeEntry) | 1 max | validation blob (génération et déchiffrement), v5 |
 | Occurrences d'un paramètre de query évaluées par requête | 4 max si `regex` présent (toute profondeur), 64 max sinon | matching, v5 (charge de la requête, pas du blob) |
 | Type `any` sur un query filter | `string` uniquement, y compris sous `and`/`not` à toute profondeur | validation blob, v5 |
+| Entrées de `ipFilters` par blob | 16 max | validation blob (génération et déchiffrement), v6 |
+| Longueur d'une entrée `ipFilters` | 64 chars max | validation blob (génération et déchiffrement), v6 |
+| Préfixe `/0` dans `ipFilters` | interdit | validation blob (génération et déchiffrement), v6 |
 | `not(wildcard)` | interdit | `isValidObjectValue` |
 | `not(not(...))` | interdit | `isValidObjectValue` |
 | `and([])` | interdit | `isValidObjectValue` |
@@ -354,3 +357,37 @@ Trois ordres de grandeur séparent les deux familles. Un plafond calibré sur `r
 ### 12.6 Ce que ces limites ne font pas
 
 Comme celles de la section 11, elles bornent le **coût d'une requête**. Le plafond d'occurrences (12.5) va plus loin que les autres limites de ce document : il borne aussi une forme de **répétition côté appelant** qu'aucune limite précédente n'avait à couvrir, puisque les body filters n'ont pas d'équivalent (une clé JSON ne se répète pas dans un même objet).
+
+---
+
+## 13. Limites du filtrage IP (v6)
+
+`ipFilters` est une allowlist de préfixes CIDR à la racine du blob (specs §20). Cette section documente ses plafonds, tous du côté de **ce que l'auteur du blob peut écrire**, contrairement au plafond d'occurrences de la section 12.5 qui borne la requête de l'appelant.
+
+### 13.1 Entrées par blob
+
+**Valeur : 16 max.** Une allowlist de runners CI ou de sorties de NAT tient en quelques plages ; au-delà de 16, l'usage réel est un fournisseur qui publie des dizaines de plages, et l'auteur doit alors les agréger en préfixes plus larges plutôt que les lister une à une. Le plafond borne aussi le coût de comparaison par requête (au plus 16 comparaisons d'entiers) et la taille que `ipFilters` prend dans le blob, plafonné à 4096 caractères.
+
+**Vérifié en double**, comme tous les plafonds de ce document : à la génération (`400 invalid_ip_filter`, message actionnable `Maximum 16 IP filters, got {n}`) et au déchiffrement (blob refusé). Le salt étant public, un plafond qui ne vivrait qu'au formulaire ne protégerait personne contre un blob forgé. La règle est la même que pour les autres plafonds : modifier l'un impose de modifier l'autre.
+
+### 13.2 Longueur d'une entrée
+
+**Valeur : 64 caractères max.** La plus longue forme valide est un préfixe IPv6 complet non compressé avec sa longueur, 43 caractères. Le plafond à 64 refuse tout texte libre glissé dans le champ sans gêner une écriture légitime.
+
+### 13.3 Formes refusées
+
+Refusées à la génération avec un message nommant l'entrée, et au déchiffrement par un rejet du blob :
+
+- une entrée qui n'est pas un CIDR valide, hostname compris ;
+- un préfixe dont les bits au-delà de la longueur ne sont pas nuls (`203.0.113.7/24`) : presque toujours une erreur de saisie, et masquer en silence autoriserait plus que ce que l'auteur a écrit ;
+- un préfixe `/0` : il équivaut à aucune contrainte sur sa famille, donc un filtre qui a l'air de contraindre sans le faire ;
+- un préfixe IPv6 mappé IPv4 : l'adresse source est normalisée avant comparaison, l'auteur écrit le préfixe IPv4 ;
+- un doublon exact.
+
+### 13.4 Coût
+
+Aucune résolution DNS, aucun parsing de texte sur le chemin chaud au-delà de l'adresse source de la requête, et 16 comparaisons de préfixes au pire. Le critère de la section 11 (aucune primitive optionnelle ne doit coûter plus cher que la dérivation PBKDF2 obligatoire) est tenu, **et mesuré** : 13,6 µs dans le pire cas (16 préfixes IPv6 en /128, appelant refusé), 0,95 µs dans le cas courant (deux préfixes IPv4 autorisés). Sur la même machine, la dérivation PBKDF2 mesure 10,5 ms, soit un rapport de 1 à 770 : trois ordres de grandeur de marge. Le chiffre de 11,6 ms de la section 11 est une mesure antérieure, faite ailleurs, et n'est pas remis en cause ici.
+
+### 13.5 Ce que ces limites ne font pas
+
+Elles ne bornent ni le nombre de requêtes ni la confiance dans l'adresse source. Cette dernière dépend de la configuration de l'instance et de `FGP_TRUSTED_PROXY_HOPS` : une valeur trop élevée rend la n-ième adresse de `X-Forwarded-For` écrite par l'appelant, et aucun plafond du blob n'y change rien (specs §20.3).

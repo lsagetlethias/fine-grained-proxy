@@ -190,7 +190,8 @@ test("§12.10: le panneau Doc couvre tous les codes proxy annonces par /llms.txt
   const block = llms.slice(heading).split("\n\n")[1] ?? "";
   const codes = [...block.matchAll(/^- (\d{3}) `([a-z_]+)`:/gm)];
 
-  assertEquals(codes.length, 15, "le nombre de codes listes par /llms.txt a change");
+  // 16 depuis ip_forbidden (ADR-0012 D7).
+  assertEquals(codes.length, 16, "le nombre de codes listes par /llms.txt a change");
 
   for (const [, status, code] of codes) {
     assertStringIncludes(

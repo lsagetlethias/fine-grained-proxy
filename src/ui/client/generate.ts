@@ -6,15 +6,18 @@ import { buildAuthPayload } from "./auth-mode.ts";
 import type { AuthModeDeps } from "./auth-mode.ts";
 import { markKeyOrigin } from "./byok.ts";
 import type { ByokApi } from "./byok.ts";
+import type { IpFiltersApi } from "./ip-filters.ts";
+import type { LogsFormConfig } from "./logs-tab.ts";
 
 export function setupGenerate(
   els: Elements,
   filtersData: ScopeFiltersData,
   showError: (msg: string) => void,
   hideError: () => void,
-  getLogsConfig: (() => { enabled: boolean; detailed: boolean } | null) | undefined,
+  getLogsConfig: (() => LogsFormConfig | null) | undefined,
   authDeps: AuthModeDeps,
   byok: ByokApi,
+  ipFilters: IpFiltersApi,
 ): void {
   const fgpForm = assertElement("fgp-form", HTMLFormElement);
   fgpForm.addEventListener("submit", async function (e: Event) {
@@ -40,6 +43,13 @@ export function setupGenerate(
     }
     if (!byok.validate()) {
       showError("Cl\u00e9 client personnalis\u00e9e invalide.");
+      return;
+    }
+    // Une ligne vide ou hors dialecte ne peut pas etre traduite en « pas de filtre » : le
+    // blob partirait sans contrainte d'origine, en v5 au lieu de v6, pendant que le
+    // compteur et le badge de la section affirment le contraire a l'ecran.
+    if (!ipFilters.validate()) {
+      showError("Pr\u00e9fixe d'origine invalide : corrigez la ligne signal\u00e9e.");
       return;
     }
 
@@ -95,6 +105,8 @@ export function setupGenerate(
       if (customKey) payload.key = customKey;
       if (name) payload.name = name;
       if (logs) payload.logs = logs;
+      const ipEntries = ipFilters.readEntries();
+      if (ipEntries.length > 0) payload.ipFilters = ipEntries;
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

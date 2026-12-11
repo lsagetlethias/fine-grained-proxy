@@ -102,6 +102,36 @@ no dot-path), a \`values\` array using the same types as above, and an optional
 - A blob with a non-empty \`queryFilters\` is version 5, and an older proxy
   rejects it rather than serving it without the constraint.
 
+IP filtering restricts who may use a blob, whatever the method or path. The blob
+carries \`ipFilters\`, an array of up to 16 CIDR prefixes, IPv4 or IPv6, passed as
+the same field in the \`/api/generate\` request. Absent or empty means no
+constraint. Rules:
+
+- A request is served only if its source address falls inside at least one
+  prefix. Hostnames, bare addresses and prefixes with bits set past their length
+  (\`203.0.113.7/24\`) are rejected at generation, as is \`/0\`. An IPv4-mapped
+  IPv6 source (\`::ffff:203.0.113.7\`) is compared as IPv4, and an address family
+  absent from the list is never allowed.
+- The source address is decided by the instance configuration, never by the
+  caller. With \`FGP_TRUSTED_PROXY_HOPS\` at 0 (default), the peer address is
+  used, and a request carrying \`X-Forwarded-For\` or \`X-Real-IP\` is refused
+  because the instance does not know who is calling. With n above 0, the n-th
+  entry of \`X-Forwarded-For\` counted from the right is used, and a missing or
+  too short header is refused.
+- The check runs after the TTL check and before the request body is read. The
+  \`403 ip_forbidden\` message states the address the proxy saw, never the list.
+  A caller behind a NAT must hand that address to the blob author.
+- The same check guards the log stream \`/logs/stream\` with the same address
+  resolution. A blob can opt out for the stream only, with
+  setting \`allowAnyOrigin: true\` in its \`logs\` object: any origin holding the
+  blob and the key may then read the logs. Absent or false, the stream follows the
+  list. It never opens the proxy route.
+- A blob with a non-empty \`ipFilters\` is version 6, and an older proxy rejects
+  it rather than serving it from anywhere.
+- On an instance sitting behind a router that does not declare its proxy hops,
+  every request to a filtered blob is refused. That is intended: the operator
+  sets \`FGP_TRUSTED_PROXY_HOPS\`.
+
 Error codes produced by FGP on the proxy route (\`X-FGP-Source: proxy\`):
 
 - 400 \`invalid_request\`: the proxy path has fewer than 2 segments.
@@ -111,6 +141,8 @@ Error codes produced by FGP on the proxy route (\`X-FGP-Source: proxy\`):
 - 401 \`missing_key\`: the \`X-FGP-Key\` header is absent.
 - 401 \`invalid_credentials\`: wrong client key, or corrupted or malformed blob.
 - 403 \`scope_denied\`: no scope matches the method, path or body.
+- 403 \`ip_forbidden\`: the source address is outside the blob \`ipFilters\`, or the
+  instance cannot establish it reliably. Also returned by \`/logs/stream\`.
 - 403 \`target_forbidden\`: the target host is not a public address.
 - 410 \`token_expired\`: the blob TTL has elapsed.
 - 413 \`payload_too_large\`: the request body exceeds the 512 KB inspection limit of a body filter. Detailed log capture alone never rejects a request, it truncates the capture.
