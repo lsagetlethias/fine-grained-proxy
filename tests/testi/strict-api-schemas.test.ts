@@ -231,6 +231,47 @@ test("AC-70.11: le refus nomme le champ, jamais la valeur qui lui etait donnee",
   }
 });
 
+test("AC-70.11 bis: le nombre de cles nommees est borne, et le reste est compte", async () => {
+  setEnv();
+  try {
+    const extra: Record<string, unknown> = {};
+    for (let i = 0; i < 40; i++) extra[`inconnu${i}`] = 1;
+    const res = await generate(extra);
+    const raw = await res.text();
+    assertEquals(res.status, 400);
+
+    const body = JSON.parse(raw);
+    assertEquals(body.error, "unknown_field");
+    // Dix noms, puis un compte : nommer les quarante rendrait une reponse de la taille de la
+    // requete, que personne ne lit (ADR-0010).
+    assertEquals((raw.match(/inconnu/g) ?? []).length, 10);
+    assertStringIncludes(body.message, "and 30 more");
+  } finally {
+    clearEnv();
+  }
+});
+
+test("AC-70.11 ter: un nom de champ demesure est tronque et non reflete entier", async () => {
+  setEnv();
+  try {
+    const huge = "x".repeat(4096);
+    const res = await generate({ [huge]: 1 });
+    const raw = await res.text();
+    assertEquals(res.status, 400);
+
+    const body = JSON.parse(raw);
+    assertEquals(body.error, "unknown_field");
+    assertEquals(
+      body.message.length < 300,
+      true,
+      `message non borne : ${body.message.length} caracteres`,
+    );
+    assertStringIncludes(body.message, "...");
+  } finally {
+    clearEnv();
+  }
+});
+
 test("AC-70.12: le durcissement ne refuse pas un corps legitime", async () => {
   setEnv();
   try {
@@ -331,13 +372,17 @@ test("AC-70.16 ARBITRAGE: decode, list-apps et list-addons tolerent un champ en 
     // region : une faute de frappe y echoue deja sur le champ manquant. Les durcir ne
     // fermerait aucun silence et casserait un appelant tiers qui envoie un champ de plus.
     // Si l'arbitrage change un jour, ce test le dira au lieu de le laisser deriver.
-    const decode = await post("/api/decode", { blob: "pas-un-blob", key: "pas-une-cle", extra: 1 });
-    assertNotEquals(decode.status, 400, "POST /api/decode a ete durci");
-
-    for (const path of ["/api/list-apps", "/api/list-addons"]) {
-      const res = await post(path, { token: "tk-us-test", app: "mon-app", extra: 1 });
-      const body = await res.json();
-      assertNotEquals(body.error, "unknown_field", `${path} a ete durci`);
+    const probes: [string, Record<string, unknown>][] = [
+      ["/api/decode", { blob: "pas-un-blob", key: "pas-une-cle", extra: 1 }],
+      ["/api/list-apps", { token: "tk-us-test", extra: 1 }],
+      ["/api/list-addons", { token: "tk-us-test", app: "mon-app", extra: 1 }],
+    ];
+    // Le critere porte sur le code rendu et non sur le status : un 400 peut arriver a ces
+    // routes pour une autre raison sans qu'elles aient ete durcies, et le test mentirait.
+    for (const [path, body] of probes) {
+      const res = await post(path, body);
+      const payload = await res.json();
+      assertNotEquals(payload.error, "unknown_field", `${path} a ete durci`);
     }
   } finally {
     clearEnv();

@@ -827,13 +827,24 @@ function normalizeAuthForBlob(
   return { auth, token };
 }
 
+// Le message reflete des noms que l'appelant a ecrits, donc deux bornes, pour la meme raison
+// que les autres plafonds du projet : le cout se borne avant d'etre paye (ADR-0010). Un corps
+// de 64 Ko tient des milliers de cles inconnues, et les nommer toutes rend une reponse de la
+// taille de la requete que personne ne lit. Le chemin legitime le plus long que le schema
+// autorise tient en une cinquantaine de caracteres, la borne par nom laisse donc de la marge.
+const UNKNOWN_FIELDS_NAMED = 10;
+const UNKNOWN_FIELD_NAME_MAX = 120;
+
 function formatFieldPath(path: readonly PropertyKey[], key: string): string {
   let out = "";
   for (const segment of path) {
     if (typeof segment === "number") out += `[${segment}]`;
     else out += out.length === 0 ? String(segment) : `.${String(segment)}`;
   }
-  return out.length === 0 ? key : `${out}.${key}`;
+  const full = out.length === 0 ? key : `${out}.${key}`;
+  return full.length <= UNKNOWN_FIELD_NAME_MAX
+    ? full
+    : `${full.slice(0, UNKNOWN_FIELD_NAME_MAX)}...`;
 }
 
 // La descente dans invalid_union est necessaire et non defensive : Zod n'aplatit une
@@ -876,9 +887,15 @@ export const uiRoutes = new OpenAPIHono({
     // ampute de la restriction qu'on croyait lui donner n'est pas un corps mal forme.
     const unknown = unknownFields(result.error);
     if (unknown.length > 0) {
-      const quoted = unknown.map((name) => `"${name}"`).join(", ");
+      const named = unknown.slice(0, UNKNOWN_FIELDS_NAMED);
+      const quoted = named.map((name) => `"${name}"`).join(", ");
+      const rest = unknown.length - named.length;
       const label = unknown.length === 1 ? "field" : "fields";
-      return c.json({ error: "unknown_field", message: `Unknown ${label}: ${quoted}` }, 400);
+      const suffix = rest > 0 ? ` and ${rest} more` : "";
+      return c.json(
+        { error: "unknown_field", message: `Unknown ${label}: ${quoted}${suffix}` },
+        400,
+      );
     }
 
     return c.json({ error: "invalid_body", message: "Missing or invalid fields" }, 400);
