@@ -125,8 +125,8 @@ export function BodyFiltersGuide() {
       </summary>
       <div class="mt-2 text-xs space-y-4 text-gray-600 dark:text-gray-400">
         <p>
-          Les body filters s'appliquent aux scopes POST, PUT, PATCH. Ils contraignent le contenu
-          JSON du body.
+          Les body filters s'appliquent aux scopes POST, PUT, PATCH, DELETE. Ils contraignent le
+          contenu JSON du body.
         </p>
 
         <div class="space-y-2">

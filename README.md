@@ -210,7 +210,7 @@ Requete -> extraire blob (header X-FGP-Blob prioritaire, sinon premier segment U
   -> verifier taille blob -> extraire X-FGP-Key
   -> PBKDF2(client_key + server_salt) -> dechiffrer blob (gunzip + AES-256-GCM)
   -> valider auth mode -> verifier TTL
-  -> parser body si body filters requis (POST/PUT/PATCH + JSON)
+  -> parser body si body filters requis (POST/PUT/PATCH/DELETE + JSON non vide)
   -> verifier scopes vs methode/path/body
   -> auth (bearer, basic, header custom, ou scalingo-exchange avec cache)
   -> forward vers config.target (X-FGP-Key et X-FGP-Blob strippes)

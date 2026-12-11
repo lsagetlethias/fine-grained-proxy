@@ -433,8 +433,8 @@ POST:/v1/apps/my-app/scale`}</pre>
           <div>
             <dt class="font-medium text-gray-800 dark:text-gray-200">Body filters</dt>
             <dd>
-              Pour les scopes POST/PUT/PATCH, filtrez le contenu du body de la requ&ecirc;te (champs
-              autoris&eacute;s, valeurs contraintes).
+              Pour les scopes POST/PUT/PATCH/DELETE, filtrez le contenu du body de la requ&ecirc;te
+              (champs autoris&eacute;s, valeurs contraintes).
             </dd>
           </div>
           <div>

@@ -293,7 +293,7 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
   const logsActive = logsEnabled() && config.logs?.enabled === true;
   const detailedActive = logsActive && config.logs?.detailed === true;
 
-  const methodsWithBody = ["POST", "PUT", "PATCH"];
+  const methodsWithBody = ["POST", "PUT", "PATCH", "DELETE"];
   const hasBodyMethod = methodsWithBody.includes(c.req.method.toUpperCase());
   const rawContentType = c.req.header("content-type") ?? "";
   const isJsonContent = rawContentType.includes("application/json");
@@ -320,7 +320,12 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
     if (rawBodyBytes === null && inspectsBody) {
       return jsonError(c, 413, "payload_too_large", "Request body is too large to inspect");
     }
-    if (inspectsBody && rawBodyBytes) {
+    // Un corps vide n'est ni un JSON invalide ni un defaut de Content-Type. La plupart des
+    // DELETE n'en portent pas, et scopesHaveBodyFilters est un predicat global au blob :
+    // refuser ici ferait tomber tout DELETE nu des qu'un filtre est pose ailleurs. parsedBody
+    // reste indefini et c'est decideBodyFilters qui tranche, en refusant le scope porteur de
+    // filtres sans condamner celui qui n'en porte pas.
+    if (inspectsBody && rawBodyBytes && rawBodyBytes.length > 0) {
       if (isJsonContent) {
         try {
           parsedBody = JSON.parse(new TextDecoder().decode(rawBodyBytes));

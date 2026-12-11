@@ -845,3 +845,141 @@ test("AC-47.5: NON-REGRESSION, sans body filter ni detailed le corps reste en fl
   assertEquals(receivedLength, 2 * 1024 * 1024);
   teardown();
 });
+
+// --- DELETE porteur d'un corps ---
+
+test("integration body-filters: DELETE avec body filter matchant renvoie 200", async () => {
+  setup();
+  mockFetch();
+  const blob = await makeBlob([
+    {
+      methods: ["DELETE"],
+      pattern: "/v1/apps/my-app/containers",
+      bodyFilters: [
+        {
+          objectPath: "scope",
+          objectValue: [{ type: "any", value: "web" }],
+        },
+      ],
+    },
+  ]);
+
+  const res = await createApp().request(`/${blob}/v1/apps/my-app/containers`, {
+    method: "DELETE",
+    headers: { "X-FGP-Key": CLIENT_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ scope: "web" }),
+  });
+
+  assertEquals(res.status, 200);
+  teardown();
+});
+
+test("integration body-filters: DELETE avec body filter non matchant renvoie 403", async () => {
+  setup();
+  mockFetch();
+  const blob = await makeBlob([
+    {
+      methods: ["DELETE"],
+      pattern: "/v1/apps/my-app/containers",
+      bodyFilters: [
+        {
+          objectPath: "scope",
+          objectValue: [{ type: "any", value: "web" }],
+        },
+      ],
+    },
+  ]);
+
+  const res = await createApp().request(`/${blob}/v1/apps/my-app/containers`, {
+    method: "DELETE",
+    headers: { "X-FGP-Key": CLIENT_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ scope: "worker" }),
+  });
+
+  assertEquals(res.status, 403);
+  assertEquals((await res.json()).error, "scope_denied");
+  teardown();
+});
+
+// La grande majorite des DELETE n'ont pas de corps. scopesHaveBodyFilters est un predicat
+// global sur le blob : sans cette non-regression, un seul body filter pose ailleurs ferait
+// refuser tous les DELETE nus pour defaut de Content-Type JSON.
+test("integration body-filters: NON-REGRESSION, DELETE sans corps traverse malgre un body filter sur un autre scope", async () => {
+  setup();
+  mockFetch();
+  const blob = await makeBlob([
+    "DELETE:/v1/apps/my-app",
+    {
+      methods: ["POST"],
+      pattern: "/v1/apps/my-app/deployments",
+      bodyFilters: [
+        {
+          objectPath: "deployment.git_ref",
+          objectValue: [{ type: "any", value: "main" }],
+        },
+      ],
+    },
+  ]);
+
+  const res = await createApp().request(`/${blob}/v1/apps/my-app`, {
+    method: "DELETE",
+    headers: { "X-FGP-Key": CLIENT_KEY },
+  });
+
+  assertEquals(res.status, 200);
+  teardown();
+});
+
+test("integration body-filters: NON-REGRESSION, DELETE sans corps mais Content-Type JSON traverse", async () => {
+  setup();
+  mockFetch();
+  const blob = await makeBlob([
+    "DELETE:/v1/apps/my-app",
+    {
+      methods: ["POST"],
+      pattern: "/v1/apps/my-app/deployments",
+      bodyFilters: [
+        {
+          objectPath: "deployment.git_ref",
+          objectValue: [{ type: "any", value: "main" }],
+        },
+      ],
+    },
+  ]);
+
+  const res = await createApp().request(`/${blob}/v1/apps/my-app`, {
+    method: "DELETE",
+    headers: { "X-FGP-Key": CLIENT_KEY, "Content-Type": "application/json" },
+  });
+
+  assertEquals(res.status, 200);
+  teardown();
+});
+
+// Un corps vide n'est pas un corps conforme : le scope porteur de filtres refuse, et c'est
+// decideBodyFilters qui le dit, pas un refus premature sur le Content-Type.
+test("integration body-filters: DELETE sans corps est refuse quand le scope DELETE porte lui-meme un body filter", async () => {
+  setup();
+  mockFetch();
+  const blob = await makeBlob([
+    {
+      methods: ["DELETE"],
+      pattern: "/v1/apps/my-app/containers",
+      bodyFilters: [
+        {
+          objectPath: "scope",
+          objectValue: [{ type: "any", value: "web" }],
+        },
+      ],
+    },
+  ]);
+
+  const res = await createApp().request(`/${blob}/v1/apps/my-app/containers`, {
+    method: "DELETE",
+    headers: { "X-FGP-Key": CLIENT_KEY },
+  });
+
+  assertEquals(res.status, 403);
+  assertEquals((await res.json()).error, "scope_denied");
+  teardown();
+});

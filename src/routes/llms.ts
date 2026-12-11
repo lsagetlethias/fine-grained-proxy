@@ -74,7 +74,8 @@ override or neutralize them. The caller's \`Authorization\`, \`Cookie\` and
 sidestep the scope model. An API needing a second credential uses the \`headers\`
 mode. Hop-by-hop and forwarding headers are stripped too; everything else passes.
 
-Body filters restrict the JSON body of POST, PUT and PATCH requests. A scope
+Body filters restrict the JSON body of POST, PUT, PATCH and DELETE requests. A
+scope
 entry carries \`bodyFilters\`, each with an \`objectPath\` (dot-path, 6 segments
 max) and an \`objectValue\` array. All filters of a scope must match (AND); the
 values inside one \`objectValue\` are alternatives (OR). Available value types:

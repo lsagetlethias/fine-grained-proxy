@@ -24,7 +24,7 @@ export function ScopesSection() {
       ></textarea>
       <p id="scopes-hint" class={HINT_CLASS}>
         Un pattern par ligne. Wildcard * pour tout matcher. Tout scope peut porter des filtres sur
-        les param&egrave;tres de query ; les scopes POST/PUT/PATCH peuvent en plus filtrer le
+        les param&egrave;tres de query ; les scopes POST/PUT/PATCH/DELETE peuvent en plus filtrer le
         contenu de la requ&ecirc;te.
       </p>
       <button
