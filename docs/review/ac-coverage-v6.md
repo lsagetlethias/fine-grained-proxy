@@ -164,4 +164,9 @@ parle que de valeur non entiere ou negative. Le test couvre desormais ce que la 
 un second releve la coercition reelle sans l'approuver. `readEnvInt` est partage par toutes les
 variables entieres du projet : le durcir sort de cet axe.
 
+Regle depuis : `readEnvInt` ne retient plus que des chiffres decimaux (AC-58.18), y compris pour
+les variables de journalisation. Le critere d'origine tient donc, `0x1` et `1e1` rejoignent les
+valeurs illisibles, et le test qui relevait la coercition est remplace par celui de la
+sur-declaration : `1e1` face a onze entrees ecrites par l'appelant ne fait plus rien lire.
+
 **AC-63.19** affirmait que le schema de `POST /api/generate` refuse une cle inconnue, ce qui etait faux a l'epoque. Corrige depuis `5e835ec` : le schema est strict, et une faute comme `ipFilterz` sort en `400 invalid_body` au lieu de produire un blob sans filtre, en `200`. Le test verifie ce refus et non plus le comportement constate.

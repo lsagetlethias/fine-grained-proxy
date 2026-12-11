@@ -73,10 +73,16 @@ export function lockdownEnv(): string[] {
   return removed;
 }
 
+const DECIMAL_DIGITS = /^[0-9]+$/;
+
+// Number() tolere 1e1, 0x10, 0b11, 7.0, +7 et les blancs autour. Une valeur ecrite pour etre
+// invalide, donc pour retomber sur le defaut, ne doit jamais valoir autre chose : "1e1" lu
+// comme dix ferait croire a X-Forwarded-For dix sauts de confiance. isSafeInteger refuse ce
+// qu'un double ne represente pas exactement (9007199254740993 serait lu ...992).
 export function readEnvInt(name: EnvName, fallback: number, min: number): number {
   const raw = readEnv(name);
-  if (!raw) return fallback;
+  if (raw === undefined || !DECIMAL_DIGITS.test(raw)) return fallback;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < min) return fallback;
+  if (!Number.isSafeInteger(n) || n < min) return fallback;
   return n;
 }

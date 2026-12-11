@@ -231,10 +231,27 @@ test("AC-60.21: un port malforme ne resout pas, et ne fait pas glisser la lectur
   });
 });
 
-test("AC-60.18: FGP_TRUSTED_PROXY_HOPS non entiere ou negative retombe a zero saut", () => {
+test("AC-60.18: FGP_TRUSTED_PROXY_HOPS qui n'est pas une suite de chiffres decimaux retombe a zero saut", () => {
   // Une valeur illisible ne vaut jamais opt-in : le comportement doit etre celui de zero
-  // saut, donc le refus d'AC-60.2 des qu'un en-tete de provenance est present.
-  for (const value of ["-1", "-2", "1.5", "abc", "", " ", "NaN", "Infinity"]) {
+  // saut, donc le refus d'AC-60.2 des qu'un en-tete de provenance est present. Les formes
+  // que Number() tire en entier (0x1, 1e1, +1, 1.0, blancs, 0b1) sont des valeurs illisibles
+  // comme les autres : readEnvInt ne retient que des chiffres decimaux (AC-58.18).
+  for (const value of [
+    "-1",
+    "-2",
+    "1.5",
+    "abc",
+    "",
+    " ",
+    "NaN",
+    "Infinity",
+    "0x1",
+    "1e1",
+    "+1",
+    "1.0",
+    " 1 ",
+    "0b1",
+  ]) {
     withHops(value, () => {
       assertEquals(
         unresolvedReason(resolveClientIp(hdrs({ "x-forwarded-for": "203.0.113.7" }), PEER)),
@@ -246,20 +263,33 @@ test("AC-60.18: FGP_TRUSTED_PROXY_HOPS non entiere ou negative retombe a zero sa
   }
 });
 
-test("AC-60.18: une ecriture numerique exotique est lue par readEnvInt, pas rejetee", () => {
-  // Releve, pas approbation : readEnvInt accepte tout ce dont Number() tire un entier, donc
-  // « 0x1 » vaut 1 et « 1e1 » vaut 10. Le second est le seul a surprendre dans le sens
-  // dangereux, une sur-declaration faisant croire a l'instance la partie gauche de la liste.
-  // readEnvInt est partage par toutes les variables entieres : le durcir sort de cet axe.
-  withHops("0x1", () => {
-    const resolution = resolveClientIp(hdrs({ "x-forwarded-for": "203.0.113.7" }), PEER);
-    assertEquals(establishedIp(resolution), "203.0.113.7");
-  });
-  withHops("1e1", () => {
-    // Dix sauts declares face a une liste de deux entrees : la liste est trop courte, donc
-    // le repli sur du cote sur reste en place et la sur-declaration ne fait rien passer.
-    const resolution = resolveClientIp(hdrs({ "x-forwarded-for": "1.2.3.4, 203.0.113.7" }), PEER);
-    assertEquals(unresolvedReason(resolution), "forwarded_insufficient");
+test("AC-60.18: une ecriture numerique de dix ne declare pas dix sauts, l'appelant ne choisit pas l'adresse", () => {
+  // Dix sauts declares sur onze entrees feraient lire la deuxieme, que l'appelant ecrit : la
+  // partie gauche de la liste n'appartient a aucune infrastructure. Une liste trop courte
+  // masquerait le defaut en tombant sur forwarded_insufficient, d'ou les onze entrees.
+  const forged = [
+    "9.9.9.9",
+    "198.51.100.200",
+    "1.1.1.1",
+    "1.1.1.2",
+    "1.1.1.3",
+    "1.1.1.4",
+    "1.1.1.5",
+    "1.1.1.6",
+    "1.1.1.7",
+    "1.1.1.8",
+    "1.1.1.9",
+  ].join(", ");
+  for (const value of ["1e1", "0xA", " 10 "]) {
+    withHops(value, () => {
+      const resolution = resolveClientIp(hdrs({ "x-forwarded-for": forged }), PEER);
+      assertEquals(unresolvedReason(resolution), "untrusted_provenance", value);
+      assertEquals(establishedIp(resolution), null, value);
+    });
+  }
+  withHops("10", () => {
+    const resolution = resolveClientIp(hdrs({ "x-forwarded-for": forged }), PEER);
+    assertEquals(establishedIp(resolution), "198.51.100.200", "dix ecrit en decimal reste dix");
   });
 });
 
