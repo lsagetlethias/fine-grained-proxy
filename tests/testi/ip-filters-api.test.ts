@@ -291,7 +291,7 @@ test("AC-63.18: un tableau vide est omis a la serialisation", async () => {
   }
 });
 
-test("AC-63.19: une cle mal orthographiee est refusee, jamais ignoree", async () => {
+test("AC-63.19: une cle mal orthographiee est refusee et nommee, jamais ignoree", async () => {
   setEnv();
   try {
     // Une faute de frappe sur le nom du champ produirait un blob sans filtre, en 200, que son
@@ -300,7 +300,8 @@ test("AC-63.19: une cle mal orthographiee est refusee, jamais ignoree", async ()
       const res = await generate({ [typo]: ["203.0.113.0/24"] });
       assertEquals(res.status, 400, typo);
       const body = await res.json();
-      assertEquals(typeof body.error, "string", typo);
+      assertEquals(body.error, "unknown_field", typo);
+      assertStringIncludes(body.message, typo);
     }
 
     const ok = await generate({ ipFilters: ["203.0.113.0/24"] });

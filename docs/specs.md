@@ -671,11 +671,12 @@ Les endpoints internes du proxy qui tapent eux-mêmes des APIs externes (ex : `P
 
 **`upstream_unreachable` est strictement réservé à un échec réseau réel sur l'appel sortant.** Une panne strictement locale au proxy (une lecture d'environnement refusée par l'hôte, par exemple) qui survient dans le même bloc de code n'est pas un échec de l'API cible et ne doit jamais se présenter comme tel : elle remonte au handler d'erreur global et sort en 500 `internal_error` (§8.2). Un outil qui confondrait les deux accuserait l'amont d'un problème qui est chez FGP, ce qui est exactement l'incident de production que ce paragraphe documente.
 
-Cinq codes supplémentaires apparaissent sur ces endpoints. Quatre leur sont propres, ils n'existent pas sur la route proxy. `payload_too_large` vit sur les deux surfaces, avec un plafond différent de chaque côté (§18.5) :
+Six codes supplémentaires apparaissent sur ces endpoints. Cinq leur sont propres, ils n'existent pas sur la route proxy. `payload_too_large` vit sur les deux surfaces, avec un plafond différent de chaque côté (§18.5) :
 
 | Status | Code | Endpoint | Condition |
 |--------|------|----------|-----------|
 | 400 | `invalid_target` | `/api/generate`, `/api/list-apps`, `/api/list-addons` | La cible ne respecte pas la forme exigée, ou son hôte n'est pas public (ADR-0009) |
+| 400 | `unknown_field` | `/api/generate`, `/api/share/encode`, `/api/share/decode`, `/api/test-proxy` | Le corps porte une clé non déclarée par le schéma. Le `message` la nomme avec son chemin complet, par exemple `scopes[0].queryFilter` |
 | 400 | `invalid_ip_filter` | `/api/generate` | Une entrée de `ipFilters` n'est pas un préfixe CIDR acceptable, la liste dépasse 16 entrées ou contient un doublon (§20.2) |
 | 400 | `invalid_scope` | `/api/generate` | Un pattern de scope porte un `?` : le pattern ne porte jamais la query, qui se contraint via `queryFilters` (cf. §19) |
 | 415 | `unsupported_media_type` | Les sept routes `/api/*` qui acceptent un corps (`generate`, `decode`, `share/encode`, `share/decode`, `list-apps`, `list-addons`, `test-proxy`) | Le `Content-Type` de la requête n'est pas `application/json`, ou est absent : posez cet en-tête, la requête est refusée avant même la lecture du corps. `GET /api/salt` n'a pas de corps et n'est jamais concernée |

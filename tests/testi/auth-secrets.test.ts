@@ -245,32 +245,48 @@ test("AC-37.6: share encode, aucun secret ne survit dans la chaine encodee ni da
 test("AC-37.7: la cle client n'est jamais serialisee dans une URL de partage", async () => {
   setup();
   try {
+    // Le partage ne declare pas de champ « key », et le refuse desormais au lieu de le
+    // laisser entrer puis de le retirer : rien n'est encode, donc il n'y a aucune URL ou la
+    // cle pourrait se trouver. Le refus nomme le champ, jamais sa valeur.
     const res = await app.request("/api/share/encode", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...BASE, auth: "bearer", key: CLIENT_KEY }),
     });
     const raw = await res.text();
-    const body = JSON.parse(raw);
-
-    if (res.status === 200) {
-      const config = await decodePublicConfig(body.encoded);
-      assertEquals(
-        JSON.stringify(config).includes(CLIENT_KEY),
-        false,
-        "la cle client a ete embarquee dans le payload de partage",
-      );
-      assertEquals(body.encoded.includes(CLIENT_KEY), false);
-      assertEquals(body.url.includes(CLIENT_KEY), false);
-    } else {
-      // Refuser la configuration est une reponse valide, tant que rien ne fuite : ni la
-      // valeur de la cle, ni dans le corps ni dans un en-tete.
-      assertEquals(res.status, 400);
-      assertEquals(raw.includes(CLIENT_KEY), false, "la cle client est reflechie par le refus");
-      for (const [name, value] of res.headers) {
-        assertEquals(value.includes(CLIENT_KEY), false, `la cle client fuit dans ${name}`);
-      }
+    assertEquals(res.status, 400);
+    assertEquals(raw.includes(CLIENT_KEY), false, "la cle client est ressortie dans le refus");
+    for (const [name, value] of res.headers) {
+      assertEquals(value.includes(CLIENT_KEY), false, `la cle client fuit dans ${name}`);
     }
+
+    const body = JSON.parse(raw);
+    assertEquals(body.error, "unknown_field");
+    assertStringIncludes(body.message, "key");
+  } finally {
+    teardown();
+  }
+});
+
+test("AC-37.7 bis: un partage sans champ etranger reste encodable et sans cle", async () => {
+  setup();
+  try {
+    const res = await app.request("/api/share/encode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...BASE, auth: "bearer" }),
+    });
+    const body = await res.json();
+    assertEquals(res.status, 200);
+
+    const config = await decodePublicConfig(body.encoded);
+    assertEquals(
+      JSON.stringify(config).includes(CLIENT_KEY),
+      false,
+      "la cle client a ete embarquee dans le payload de partage",
+    );
+    assertEquals(body.encoded.includes(CLIENT_KEY), false);
+    assertEquals(body.url.includes(CLIENT_KEY), false);
   } finally {
     teardown();
   }
@@ -364,6 +380,8 @@ test("AC-37.11: la reponse de /api/generate ne renvoie que url, key et blob", as
 test("AC-35.24: resourceId poste a /api/generate n'atteint jamais le blob", async () => {
   setup();
   try {
+    // L'AuthSpec ne declare pas resourceId : il est refuse a l'entree, et non plus accepte
+    // puis retire. Aucun blob n'est fabrique, donc il n'y a nulle part ou il pourrait vivre.
     const gen = await generate({
       ...BASE,
       token: ACCOUNT_TOKEN,
@@ -375,17 +393,31 @@ test("AC-35.24: resourceId poste a /api/generate n'atteint jamais le blob", asyn
         resourceId: "my-db-123",
       },
     });
+    const raw = await gen.text();
+    assertEquals(gen.status, 400);
+
+    const body = JSON.parse(raw);
+    assertEquals(body.error, "unknown_field");
+    assertStringIncludes(body.message, "auth.resourceId");
+    assertEquals(raw.includes("my-db-123"), false, "la valeur de resourceId est ressortie");
+  } finally {
+    teardown();
+  }
+});
+
+test("AC-35.24 bis: l'AuthSpec addon accepte reste reduit a app et addonId", async () => {
+  setup();
+  try {
+    const gen = await generate({
+      ...BASE,
+      token: ACCOUNT_TOKEN,
+      target: "https://db-api.osc-fr1.scalingo.com",
+      auth: { type: "scalingo-addon", app: "mon-app", addonId: "ad-1111-2222" },
+    });
     const { blob, key } = await gen.json();
     assertEquals(gen.status, 200);
 
     const config = await decryptBlob(blob, key, SERVER_SALT);
-    const serialised = JSON.stringify(config);
-
-    assertEquals(
-      serialised.includes("my-db-123"),
-      false,
-      "resourceId a franchi la frontiere navigateur et vit dans le blob",
-    );
     const auth = config.auth as Record<string, unknown>;
     assertEquals(Object.hasOwn(auth, "resourceId"), false);
     assertEquals(Object.hasOwn(auth, "addons"), false, "vestige de l'ancien format multi-addon");
