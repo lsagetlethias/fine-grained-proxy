@@ -370,3 +370,16 @@
   - Première exécution réelle de la CI et premier déploiement Scalingo à observer, notamment la disponibilité de Node 26 sur le buildpack
   - Recette manuelle du mode Scalingo Database API (follow-up de longue date, toujours ouvert)
   - Tests e2e toujours reportés, le trou est désormais visible dans chaque run par un `todo`
+
+## 2026-12-11 : Body filters sur les requêtes DELETE
+
+- **Changements** :
+  - `methodsWithBody` (`src/middleware/proxy.ts`) couvre DELETE : un scope DELETE porteur de `bodyFilters` était refusé systématiquement, `parsedBody` restant indéfini et `decideBodyFilters` refusant une absence de corps.
+  - Le corps n'est examiné que s'il est non vide. L'ajout seul de DELETE refusait en retour tous les DELETE nus, qui sont la forme courante de la méthode : `scopesHaveBodyFilters` est un prédicat global au blob, donc un filtre posé sur un scope POST faisait échouer un DELETE sans corps sur le défaut de `Content-Type: application/json`.
+  - Les deux listes du navigateur suivent celle du proxy : `METHODS_WITH_BODY` (`ui/client/test-scope.ts`) sans quoi le testeur de scope affiche un refus que la production n'applique pas, et `ELIGIBLE_METHODS` (`ui/client/scopes.ts`) sans quoi le formulaire n'offre pas de body filters sur un scope DELETE.
+  - Copy UI, `/llms.txt`, specs, AC, README et CLAUDE.md alignés sur les quatre méthodes.
+- **Tests** : 5 tests d'intégration DELETE dont 2 de non-régression sur le DELETE nu, 3 tests d'éligibilité côté formulaire, et un test de parité qui lit les trois sources et refuse une divergence (vérifié en le faisant échouer). `pnpm run verify` : 899 tests, 0 échec.
+- **Décisions** :
+  - Un corps absent ou vide ne refuse jamais sur le `Content-Type` : le verdict revient aux scopes. Le fail-closed reste tenu par `decideBodyFilters`, qui refuse déjà une absence pour un scope porteur de filtres.
+  - Pas d'ADR : le correctif tient dans le cadre de l'ADR-0004 (body filters) et de l'ADR-0010 (limites), il n'en modifie aucune décision.
+- **Prochaines étapes** : aucune ouverte par ce correctif.
