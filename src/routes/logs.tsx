@@ -25,82 +25,18 @@ const HealthResponseSchema = z
   })
   .openapi("LogsHealthResponse");
 
-const StreamErrorSchema = z
-  .object({
-    error: z.enum([
-      "invalid_request",
-      "missing_key",
-      "invalid_credentials",
-      "blob_invalid",
-      "logs_not_enabled",
-      "logs_stream_conflict",
-      "ip_forbidden",
-      "token_expired",
-      "blob_expired",
-      "blob_too_large",
-    ]),
-    message: z.string(),
-    // Pose seulement sur un ip_forbidden dont l'origine n'a pas pu etre etablie. Le message
-    // est le meme dans les quatre cas, et les corrections sont opposees : sans ce champ la
-    // page /logs prescrit de regler FGP_TRUSTED_PROXY_HOPS a un operateur dont la valeur est
-    // deja juste, quand c'est l'en-tete ecrit par le proxy qui est en cause.
-    originReason: z
-      .enum(["untrusted_provenance", "forwarded_insufficient", "invalid_address", "no_peer"])
-      .optional(),
-  })
-  .openapi("LogsStreamError");
-
-const streamRoute = createRoute({
-  method: "get",
-  path: "/logs/stream",
-  tags: ["Logs"],
-  summary: "SSE stream of logs for a blob",
-  description:
-    "Opens a Server-Sent Events stream of log entries for the blob carried by X-FGP-Blob + X-FGP-Key. Flush the current ring buffer then pushes new entries live with a 15s heartbeat. Requires FGP_LOGS_ENABLED=1.",
-  request: {
-    headers: z.object({
-      "X-FGP-Blob": z.string().optional(),
-      "X-FGP-Key": z.string().optional(),
-    }),
-    query: z.object({
-      since: z.string().optional(),
-    }),
-  },
-  responses: {
-    200: {
-      description: "SSE stream opened",
-      content: { "text/event-stream": { schema: z.string() } },
-    },
-    400: {
-      description: "Invalid request (malformed since cursor)",
-      content: { "application/json": { schema: StreamErrorSchema } },
-    },
-    401: {
-      description: "Missing key or invalid credentials",
-      content: { "application/json": { schema: StreamErrorSchema } },
-    },
-    403: {
-      description: "Logs not enabled for this blob, or source address outside its ipFilters",
-      content: { "application/json": { schema: StreamErrorSchema } },
-    },
-    404: {
-      description: "Kill switch off (FGP_LOGS_ENABLED=0)",
-      content: { "application/json": { schema: StreamErrorSchema } },
-    },
-    409: {
-      description: "Another stream is already open for this blob",
-      content: { "application/json": { schema: StreamErrorSchema } },
-    },
-    410: {
-      description: "Blob expired (TTL reached)",
-      content: { "application/json": { schema: StreamErrorSchema } },
-    },
-    414: {
-      description: "Blob exceeds maximum size",
-      content: { "application/json": { schema: StreamErrorSchema } },
-    },
-  },
-});
+// "not_found", rendu par notFound() quand le kill switch est off, n'y figure pas : la section
+// 14 de docs/specs.md le declare hors shape d'erreur de la route. Un type et non un schema Zod
+// comme au-dessus : /logs/stream n'est pas publiee dans l'OpenAPI, non-goal v1 de la feature.
+type StreamErrorCode =
+  | "invalid_request"
+  | "missing_key"
+  | "invalid_credentials"
+  | "logs_not_enabled"
+  | "ip_forbidden"
+  | "logs_stream_conflict"
+  | "token_expired"
+  | "blob_too_large";
 
 const healthRoute = createRoute({
   method: "get",
@@ -127,7 +63,7 @@ logsRoutes.openapi(healthRoute, (c) => {
 function jsonStreamError(
   c: Context,
   status: 400 | 401 | 403 | 409 | 410 | 414,
-  error: string,
+  error: StreamErrorCode,
   message: string,
   originReason?: UnresolvedReason,
 ): Response {
@@ -148,8 +84,6 @@ logsRoutes.get("/logs", (c) => {
   c.header("Link", '</llms.txt>; rel="describedby"; type="text/markdown"');
   return c.html(<LogsPage />);
 });
-
-logsRoutes.openAPIRegistry.registerPath(streamRoute);
 
 logsRoutes.get("/logs/stream", async (c) => {
   if (!logsEnabled()) return notFound(c);
