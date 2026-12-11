@@ -1,6 +1,6 @@
 import type { FilterData, ParsedScope, QueryFilterData, ScopeFiltersData } from "./types.ts";
 
-const ELIGIBLE_METHODS = ["POST", "PUT", "PATCH", "*"];
+const ELIGIBLE_METHODS = ["POST", "PUT", "PATCH", "DELETE", "*"];
 
 export function parseScope(line: string): ParsedScope | null {
   const trimmed = line.trim();

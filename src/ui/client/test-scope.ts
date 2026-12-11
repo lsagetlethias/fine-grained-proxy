@@ -114,7 +114,7 @@ function createDetailRow(denial: QueryDenial): HTMLDivElement {
   return row;
 }
 
-const METHODS_WITH_BODY = ["POST", "PUT", "PATCH"];
+const METHODS_WITH_BODY = ["POST", "PUT", "PATCH", "DELETE"];
 
 function debounce(fn: () => void, ms: number): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;

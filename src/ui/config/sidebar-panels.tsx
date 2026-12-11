@@ -212,7 +212,7 @@ export function LogsPanel() {
           ></span>
           <div class="flex-1">
             <span class="font-medium text-gray-900 dark:text-gray-100">
-              Capturer aussi les bodies d&eacute;taill&eacute;s (POST/PUT/PATCH JSON)
+              Capturer aussi les bodies d&eacute;taill&eacute;s (POST/PUT/PATCH/DELETE JSON)
             </span>
             <p id="logs-detailed-help" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
               Le body request est compress&eacute; puis chiffr&eacute; avec votre cl&eacute; client

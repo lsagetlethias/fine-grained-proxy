@@ -84,7 +84,7 @@ Le proxy ne stocke rien. Toute la configuration (token, cible, mode d'auth, scop
 > En tant que responsable CI/CD, je veux restreindre non seulement la route mais aussi le contenu du body des requêtes, afin d'empêcher des modifications non autorisées même sur un endpoint autorisé.
 
 **Critères d'acceptation** :
-- Les body filters vérifient le contenu JSON du body des requêtes POST/PUT/PATCH
+- Les body filters vérifient le contenu JSON du body des requêtes POST/PUT/PATCH/DELETE
 - Les types de filtres supportés sont : exact match, wildcard, string wildcard (glob), not (exclusion), and (composition)
 - Les filtres sont en AND entre eux (tous doivent matcher), les valeurs d'un filtre sont en OR (au moins une doit matcher)
 
@@ -244,9 +244,10 @@ type ObjectValue =
 ### 4.3 Sémantique
 
 - Un body filter sur un champ **absent** du body → le filtre échoue (le champ doit exister).
-- Le body n'est parsé que si au moins un scope de la config a des body filters ET que la requête est POST, PUT ou PATCH.
+- Le body n'est parsé que si au moins un scope de la config a des body filters ET que la requête est POST, PUT, PATCH ou DELETE.
 - Si le body n'est pas du JSON valide alors que des body filters existent → 400 (`invalid_body`).
-- Si la requête n'a pas le content-type `application/json` alors que des body filters existent → 403 (`scope_denied`).
+- Si la requête porte un body non vide sans le content-type `application/json` alors que des body filters existent → 403 (`scope_denied`).
+- Un body **absent ou vide** ne déclenche ni le 400 ni le 403 ci-dessus : le verdict revient aux scopes. Un scope porteur de body filters refuse (un filtre ne matche pas une absence), un scope qui n'en porte pas autorise. Sans cette règle, un seul body filter déclaré n'importe où dans le blob ferait refuser tous les DELETE nus, qui sont la forme courante de la méthode.
 
 ### 4.4 Exemple
 
@@ -913,7 +914,7 @@ Si l'API cible renvoie une réponse non-JSON (page de maintenance HTML, erreur t
 
 ### 11.5 Body forwarding
 
-Pour les requêtes POST, PUT, PATCH, le body est forwardé tel quel vers l'API cible. Si des body filters sont configurés, le body est parsé en JSON pour la vérification d'accès mais la requête originale (body brut) est forwarded.
+Pour toute méthode autre que GET et HEAD, DELETE comprise, le body est forwardé tel quel vers l'API cible. Si des body filters sont configurés, le body est parsé en JSON pour la vérification d'accès mais la requête originale (body brut) est forwarded.
 
 Les requêtes GET et HEAD ne transmettent pas de body.
 
@@ -951,7 +952,7 @@ Sur mobile, les deux colonnes s'empilent verticalement.
 
 5. **Scopes** : patterns `METHOD:PATH` (un par ligne) dans un textarea. Pour le mode `scalingo-exchange`, un helper permet de charger la liste des apps Scalingo.
 
-6. **Body filters** (optionnel) : pour les scopes POST/PUT/PATCH, un panel permet d'ajouter des body filters. Chaque filtre est configuré avec :
+6. **Body filters** (optionnel) : pour les scopes POST/PUT/PATCH/DELETE, un panel permet d'ajouter des body filters. Chaque filtre est configuré avec :
    - Le scope cible (sélectionné parmi les scopes éligibles)
    - Le dot-path du champ dans le body
    - Le type de filtre (exact, wildcard, string wildcard, not, and)
@@ -965,7 +966,7 @@ Sur mobile, les deux colonnes s'empilent verticalement.
 
 ### 12.4 Body filters dans l'UI
 
-Le panel body filters apparaît quand au moins un scope éligible (POST, PUT, PATCH) est défini. Les scopes sont affichés en accordéon, et chaque scope peut avoir ses propres filtres.
+Le panel body filters apparaît quand au moins un scope éligible (POST, PUT, PATCH, DELETE) est défini. Les scopes sont affichés en accordéon, et chaque scope peut avoir ses propres filtres.
 
 Types de filtres disponibles dans l'UI :
 - **Valeur exacte** : match exact sur une valeur (texte, nombre, booléen)
@@ -985,7 +986,7 @@ L'UI propose une section dépliable "Tester un scope" sous les body filters. Ell
 
 1. **Highlight temps réel** : à mesure que l'utilisateur tape un path et sélectionne une méthode, les scopes matchant sont mis en surbrillance visuellement (indicateurs ✓/✗ par scope).
 2. **Évaluation locale** : le test s'exécute **dans le navigateur**, sur la même fonction d'autorisation que celle du proxy. Il n'y a pas d'appel réseau.
-3. **Body JSON** : un textarea JSON optionnel (affiché pour POST/PUT/PATCH) permet de tester les body filters.
+3. **Body JSON** : un textarea JSON optionnel (affiché pour POST/PUT/PATCH/DELETE) permet de tester les body filters.
 
 #### `POST /api/test-scope` est supprimé
 
@@ -1908,7 +1909,7 @@ data: {}
 | Intro | « Activez la capture in-memory des requêtes passant par ce blob. Les logs sont visibles uniquement via `/logs` et ne sont jamais persistés. » |
 | Toggle principal | « Activer les logs pour ce blob » |
 | Aide toggle principal | « Chaque requête est journalisée en mémoire (méthode, chemin, status, durée, IP tronquée) pendant quelques minutes. » |
-| Toggle detailed | « Capturer aussi les bodies détaillés (POST/PUT/PATCH JSON) » |
+| Toggle detailed | « Capturer aussi les bodies détaillés (POST/PUT/PATCH/DELETE JSON) » |
 | Aide toggle detailed | « Le body request est compressé puis chiffré avec votre clé client avant d'être stocké. Le serveur ne peut pas le lire. Multipart exclu. » |
 | Warning detailed | « Activez uniquement si vous avez besoin d'inspecter les payloads. Le body peut contenir des informations sensibles, n'ouvrez `/logs` que sur un poste de confiance. » |
 | Lien vers /logs | « Ouvrir la console `/logs` » |

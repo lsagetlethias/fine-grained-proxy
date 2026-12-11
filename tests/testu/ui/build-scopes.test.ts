@@ -2,7 +2,12 @@ import { test } from "node:test";
 
 import { assertEquals } from "../../_assert.ts";
 import { buildScopes } from "../../../src/ui/client/build-scopes.ts";
-import { pruneOrphanScopeFilters } from "../../../src/ui/client/scopes.ts";
+import {
+  getEligibleScopes,
+  isEligible,
+  parseScope,
+  pruneOrphanScopeFilters,
+} from "../../../src/ui/client/scopes.ts";
 import type {
   QueryFilterData,
   ScopeFiltersData,
@@ -160,4 +165,29 @@ test("la purge ne touche pas les cles encore declarees", () => {
   data.queryFiltersData["GET:/v1/other"] = [queryFilter({ id: 3, values: ["x"] })];
   pruneOrphanScopeFilters([SCOPE], data);
   assertEquals(Object.keys(data.queryFiltersData), [SCOPE]);
+});
+
+// --- eligibilite aux body filters ---
+
+// L'eligibilite de l'interface doit couvrir exactement les methodes dont le proxy lit le
+// corps (methodsWithBody dans src/middleware/proxy.ts). Une methode manquante ici rend le
+// filtre inatteignable depuis le formulaire alors que le proxy saurait l'appliquer.
+test("isEligible: DELETE porte un corps et doit pouvoir porter des body filters", () => {
+  assertEquals(isEligible(parseScope("DELETE:/v1/apps/my-app/containers")), true);
+  assertEquals(isEligible(parseScope("POST:/v1/apps")), true);
+  assertEquals(isEligible(parseScope("PUT:/v1/apps")), true);
+  assertEquals(isEligible(parseScope("PATCH:/v1/apps")), true);
+  assertEquals(isEligible(parseScope("*:/v1/apps")), true);
+  assertEquals(isEligible(parseScope("GET:/v1/apps")), false);
+  assertEquals(isEligible(parseScope("HEAD:/v1/apps")), false);
+});
+
+test("isEligible: DELETE dans une liste de methodes rend le scope eligible", () => {
+  assertEquals(isEligible(parseScope("GET|DELETE:/v1/apps/*")), true);
+  assertEquals(isEligible(parseScope("get|delete:/v1/apps/*")), true);
+  assertEquals(isEligible(parseScope("GET|HEAD:/v1/apps/*")), false);
+});
+
+test("getEligibleScopes: retient les lignes DELETE", () => {
+  assertEquals(getEligibleScopes("GET:/a\nDELETE:/b\nHEAD:/c"), ["DELETE:/b"]);
 });
