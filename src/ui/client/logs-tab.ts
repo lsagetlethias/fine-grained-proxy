@@ -28,7 +28,15 @@ export interface LogsFormConfig {
   allowAnyOrigin?: boolean;
 }
 
-export function setupLogsTab(ipFilters: IpFiltersApi): () => LogsFormConfig | null {
+export interface LogsTabApi {
+  read(): LogsFormConfig | null;
+  // Le defaut de allowAnyOrigin est son absence, qui ferme : un retour au defaut doit donc
+  // fermer. Laisser la case cochee sur un formulaire remis a zero fait partir le blob suivant
+  // avec une consultation de journaux ouverte a toute origine, sans que rien ne l'affiche.
+  reset(): void;
+}
+
+export function setupLogsTab(ipFilters: IpFiltersApi): LogsTabApi {
   const enabledBox = assertElement("logs-enabled", HTMLInputElement);
   const detailedBox = assertElement("logs-detailed", HTMLInputElement);
   const detailedLabel = assertElement("logs-detailed-label", HTMLLabelElement);
@@ -118,12 +126,20 @@ export function setupLogsTab(ipFilters: IpFiltersApi): () => LogsFormConfig | nu
   });
   refreshDetailedAvailability();
 
-  return () => {
-    if (!enabledBox.checked) return null;
-    const config: LogsFormConfig = { enabled: true, detailed: detailedBox.checked };
-    // Le serveur le laisse tomber quand la liste d'origines est vide : un champ sans effet
-    // n'a pas a voyager dans le blob.
-    if (anyOriginBox.checked) config.allowAnyOrigin = true;
-    return config;
+  return {
+    read() {
+      if (!enabledBox.checked) return null;
+      const config: LogsFormConfig = { enabled: true, detailed: detailedBox.checked };
+      // Le serveur le laisse tomber quand la liste d'origines est vide : un champ sans effet
+      // n'a pas a voyager dans le blob.
+      if (anyOriginBox.checked) config.allowAnyOrigin = true;
+      return config;
+    },
+    reset() {
+      anyOriginBox.checked = false;
+      // Decocher par script n'emet ni « change » ni « input » : la note et la ligne de refus
+      // du bloc degrade resteraient sur l'etat precedent sans cette resynchronisation.
+      refreshDetailedAvailability();
+    },
   };
 }

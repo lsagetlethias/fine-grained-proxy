@@ -2,7 +2,7 @@
 
 ## 8 décembre 2026
 
-- Nouveau filtrage par adresse IP : un blob peut lister jusqu'à 16 plages CIDR (IPv4 et IPv6) et refuse toute requête venue d'ailleurs, en `403 ip_forbidden`. Le message ne révèle jamais la liste. Il donne l'adresse vue par le proxy quand l'origine est établie, et aucune adresse quand elle ne l'est pas. Sans liste, rien ne change pour vos blobs existants
+- Nouveau filtrage par adresse IP : un blob peut lister jusqu'à 16 plages CIDR (IPv4 et IPv6) et refuse toute requête venue d'ailleurs, en `403 ip_forbidden`. Le message ne révèle jamais la liste. Il donne l'adresse vue par le proxy quand l'origine est établie. Quand elle ne l'est pas, il ajoute l'adresse de la connexion seulement si elle est publique, sinon aucune. Sans liste, rien ne change pour vos blobs existants
 - Le filtre vaut aussi pour la consultation des journaux (`/logs/stream`) : un porteur du blob et de la clé hors de la liste ne peut plus les lire. Une case de l'onglet Logs, « Lire ces journaux depuis n'importe quelle adresse », lève cette restriction pour les journaux seulement, jamais pour les requêtes
 - Un blob filtré par IP est un blob v6, qu'un proxy plus ancien refuse plutôt que de le servir sans le filtre
 - **Breaking** : `POST /api/generate` et `POST /api/share/encode` refusent un corps qui porte un champ inconnu, en `400` avec `{"error":"invalid_body","message":"Missing or invalid fields"}`. Avant, le champ était jeté en silence et la réponse valait `200`. Une faute de frappe comme `ipFilterz` au lieu de `ipFilters` produisait un blob sans aucune restriction d'origine, confirmé par un `200`

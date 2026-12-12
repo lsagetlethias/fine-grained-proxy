@@ -1812,8 +1812,8 @@ Le schéma des events est discriminé par le champ `type`.
 | `queryParamNames` | Depuis v5 (§19.8). Noms des paramètres de query présents dans la requête, dédupliqués, **jamais leurs valeurs**. Au plus 32 noms distincts, chacun tronqué à 64 caractères. Absent (pas un tableau vide) quand la requête n'a pas de query. |
 | `queryParamRepeats` | Depuis v5. Tableau de paires `[nom, nombre d'occurrences]`, **un seul par nom réellement répété**. Un nom présent dans `queryParamNames` mais absent d'ici est apparu exactement une fois. Absent quand aucun paramètre n'est répété. |
 | `queryParamNamesTruncated` | Depuis v5. `true` si `queryParamNames` a atteint son plafond de 32 noms distincts (des noms supplémentaires existaient mais ne sont plus retenus) ou si un nom a dû être tronqué à 64 caractères. Absent sinon. |
-| champ de cause d'origine non résolue | Depuis v6, **ajout**. Optionnel, omis quand l'origine est établie. Deux valeurs : en-tête de provenance reçu sans saut déclaré, ou `X-Forwarded-For` absent, illisible ou plus court que les sauts déclarés. Les deux corrections sont opposées (§14.13). Nom définitif fixé par l'implémentation. |
-| code d'erreur FGP | Depuis v6, **ajout**. Optionnel : le code `{error}` de la réponse (`ip_forbidden`, `scope_denied`, `token_expired`…), **présent seulement quand la réponse vient du proxy** (`X-FGP-Source: proxy`), absent pour toute réponse de l'API cible. Sans lui, un `403` produit par FGP est indistinguable d'un `403` renvoyé par l'amont dans le journal. Nom définitif fixé par l'implémentation. |
+| `originReason` | Depuis v6, **ajout**. Optionnel, chaîne, omis quand l'origine est établie. Deux valeurs exactes : `untrusted_provenance` (en-tête de provenance reçu sans saut déclaré : la correction est de déclarer les sauts) et `forwarded_insufficient` (`X-Forwarded-For` absent, illisible ou plus court que les sauts déclarés : la correction est de les baisser). Les deux corrections sont opposées (§14.13). Absent aussi quand l'adresse du pair est indisponible. |
+| `proxyError` | Depuis v6, **ajout**. Optionnel, chaîne : le code `error` de la réponse FGP (`ip_forbidden`, `scope_denied`, `token_expired`…), **présent seulement quand la réponse vient du proxy** (`X-FGP-Source: proxy`), absent pour toute réponse de l'API cible. Ce n'est pas une énumération fermée : la liste des codes vit dans cette spec et dans `/llms.txt`. Sans lui, un `403` produit par FGP est indistinguable d'un `403` renvoyé par l'amont dans le journal. |
 
 Le `target` upstream n'est **pas** inclus dans les entries network.
 
@@ -1908,6 +1908,17 @@ Le serveur déchiffre le blob pour valider l'auth et lire `logs.enabled`. Les co
 | 409 | `logs_stream_conflict` | Un autre stream est déjà ouvert pour ce `blobId` |
 | 410 | `token_expired` | Blob valide mais TTL dépassé |
 | 414 | `blob_too_large` | `X-FGP-Blob` > 4 KB (cohérent avec §8) |
+
+**Champ `originReason` du `403 ip_forbidden`.** Le corps d'erreur de `/logs/stream` est `{error, message}`, plus un champ optionnel `originReason` **posé seulement sur un `ip_forbidden` dont l'origine n'a pas pu être établie**. Absent, le corps reste `{error, message}` : c'est le cas d'un refus « adresse établie, hors liste » (`Request from {ip} is not allowed`) et de tout autre code d'erreur. Le message est le même dans les quatre cas (`Request source address could not be established`, éventuellement suivi de `(peer {ip})`), alors que les corrections sont opposées : le champ sert à prescrire la bonne. Cette route n'est pas publiée dans `/api/openapi.json`, cette table est donc le seul endroit où le contrat est lisible.
+
+| Valeur | Sens | Correction que la page `/logs` prescrit |
+|--------|------|------------------------------------------|
+| `untrusted_provenance` | L'instance reçoit `X-Forwarded-For` ou `X-Real-IP` alors qu'aucun saut de proxy n'est déclaré. Elle ne peut pas distinguer un proxy non déclaré d'un appelant qui se maquille. | L'opérateur déclare `FGP_TRUSTED_PROXY_HOPS` au nombre réel de proxys devant l'instance. |
+| `forwarded_insufficient` | `X-Forwarded-For` est absent ou plus court que le nombre de sauts déclarés. | L'opérateur baisse `FGP_TRUSTED_PROXY_HOPS` au nombre réel de proxys, ou fait écrire l'en-tête par le proxy qui ne le pose pas. |
+| `invalid_address` | `FGP_TRUSTED_PROXY_HOPS` n'est pas en cause : à la position qu'il désigne, `X-Forwarded-For` ne porte pas une adresse IP. | La correction est sur le proxy devant l'instance, qui écrit cette valeur. |
+| `no_peer` | L'instance ne lit aucune adresse pour la connexion et ne reçoit aucun en-tête de provenance. | `FGP_TRUSTED_PROXY_HOPS` n'y change rien : c'est la terminaison réseau devant l'instance qui ne transmet pas d'adresse. |
+
+Un consommateur qui reçoit une valeur hors de ces quatre doit ne rien prescrire plutôt que deviner : la page affiche alors une consigne générique (vérifier `FGP_TRUSTED_PROXY_HOPS` et les en-têtes de provenance). Dans tous les cas, la page rappelle que générer un blob avec la case « Lire ces journaux depuis n'importe quelle adresse » cochée lève ce contrôle pour les journaux.
 
 Toutes les erreurs portent `X-FGP-Source: proxy`.
 
@@ -2064,7 +2075,7 @@ La page distingue les deux cas par le message serveur et ne retombe pas sur le p
 
 Structure et mise en page : `docs/design/ip-filtering-ui.md` §12 (cellule neutre dans chaque entrée, une bannière unique au-dessus de la liste, aucun avertissement par ligne). Ce qui suit fixe les textes, et corrige un point du design : **les deux causes d'une origine non résolue appellent des corrections opposées**, donc elles ne partagent ni leur bannière ni leur explication. Un texte commun prescrirait à l'opérateur qui a sur-déclaré ses sauts d'en déclarer davantage, et le diagnostic deviendrait la panne.
 
-**Les deux causes, portées par un champ de l'entrée.** L'entrée de journal porte, à côté de l'`ipPrefix` omis, un champ de cause optionnel à deux valeurs, omis quand l'origine est établie (§14.6). Nom définitif fixé par l'implémentation.
+**Les deux causes, portées par un champ de l'entrée.** L'entrée de journal porte, à côté de l'`ipPrefix` omis, le champ optionnel `originReason`, à deux valeurs, omis quand l'origine est établie (§14.6).
 
 | Cause | Quand | Correction |
 |-------|-------|------------|
@@ -2622,7 +2633,7 @@ C'est le point que l'opérateur doit comprendre. **L'adresse retenue se décide 
 |-----------------------------|---------|-----------------|
 | `FGP_TRUSTED_PROXY_HOPS = 0` | ni `X-Forwarded-For` ni `X-Real-IP` | **L'adresse du pair.** FGP auto-hébergé en direct : c'est le cas simple et il le reste |
 | `FGP_TRUSTED_PROXY_HOPS = 0` | l'un des deux en-têtes est présent, même vide | **Aucune : la requête est refusée.** Soit un proxy non déclaré se trouve devant l'instance, soit l'appelant tente de se maquiller. Dans les deux cas l'instance ne sait pas qui appelle |
-| `FGP_TRUSTED_PROXY_HOPS = n > 0` | `X-Forwarded-For` assez long | **La n-ième adresse de `X-Forwarded-For` en partant de la droite**, jamais la première : la partie gauche est écrite par l'appelant, la partie droite par l'infrastructure |
+| `FGP_TRUSTED_PROXY_HOPS = n > 0` | `X-Forwarded-For` assez long | **La n-ième adresse de `X-Forwarded-For` en partant de la droite** : le comptage part de la droite et non de la gauche, parce que la partie gauche est écrite par l'appelant et la partie droite par l'infrastructure |
 | `FGP_TRUSTED_PROXY_HOPS = n > 0` | `X-Forwarded-For` absent, ou de moins de n entrées | **Aucune : la requête est refusée** |
 
 Une adresse retenue qui n'est pas une adresse IP valide (valeur forgée, texte libre, identifiant de zone) vaut **aucune adresse** : refus.

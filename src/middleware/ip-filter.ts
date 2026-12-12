@@ -52,10 +52,10 @@ export type IpFilterIssue =
   | { code: "empty" }
   | { code: "too-long" }
   | { code: "hostname" }
-  // La suggestion porte la longueur de l'hote unique de la famille saisie. Un /32 propose sur
-  // une adresse v6 serait refuse au coup suivant pour bits hote non nuls, et ne designerait
-  // de toute facon pas un hote unique : la correction proposee doit etre acceptable telle
-  // quelle (AC-63.11).
+  // La suggestion porte la longueur de l'hote unique de la famille normalisee. Un /32
+  // propose sur une adresse v6 serait refuse au coup suivant pour bits hote non nuls, et ne
+  // designerait de toute facon pas un hote unique : la correction proposee doit etre
+  // acceptable telle quelle (AC-63.11).
   | { code: "missing-length"; suggestion: string }
   | { code: "invalid-address" }
   | { code: "invalid-length" }
@@ -264,7 +264,12 @@ function parsePrefix(entry: string): ParsedPrefix | IpFilterIssue {
 
   const slash = entry.indexOf("/");
   if (slash === -1) {
-    return { code: "missing-length", suggestion: `${entry}/${entry.includes(":") ? 128 : 32}` };
+    // Depuis la forme normalisee et non depuis la saisie : « ::ffff:203.0.113.7 » est un hote
+    // v4, et le suffixer de /128 proposerait un prefixe v6 mappe que le controle refuse au
+    // coup suivant. Une saisie qui n'est pas une adresse n'a pas de correction a proposer.
+    const address = parseIpAddress(entry);
+    if (!address) return { code: "invalid-address" };
+    return { code: "missing-length", suggestion: singlePrefix(address) };
   }
   if (entry.indexOf("/", slash + 1) !== -1) return { code: "invalid-length" };
 

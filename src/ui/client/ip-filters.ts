@@ -1,37 +1,13 @@
 import {
   canonicalIpFilter,
-  checkIpFilterEntry,
   checkIpFilterListShape,
-  type IpFilterIssue,
   MAX_IP_FILTERS,
 } from "../../middleware/ip-filter.ts";
 import { assertElement } from "./elements.ts";
+import { ipFilterRowMessages } from "./ip-filter-rows.ts";
 
 const ERROR_ICON =
   '<svg class="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>';
-
-function issueMessage(issue: IpFilterIssue): string {
-  switch (issue.code) {
-    case "empty":
-      return "Saisissez un préfixe CIDR ou supprimez cette ligne.";
-    case "too-long":
-      return "Préfixe limité à 64 caractères.";
-    case "hostname":
-      return "Les noms d'hôte ne sont pas acceptés. Saisissez un préfixe CIDR, par exemple 203.0.113.0/24.";
-    case "missing-length":
-      return "Précisez la longueur du préfixe : /32 pour une adresse IPv4 seule, /128 pour IPv6 (203.0.113.7/32).";
-    case "invalid-address":
-      return "Adresse invalide.";
-    case "invalid-length":
-      return "Longueur de préfixe invalide : 1 à 32 en IPv4, 1 à 128 en IPv6.";
-    case "zero-length":
-      return "Un préfixe /0 autorise toutes les adresses de sa famille : il ne restreint rien, FGP le refuse.";
-    case "host-bits":
-      return `Les bits au-delà de la longueur du préfixe doivent être nuls. Utilisez ${issue.suggestion}.`;
-    case "mapped-v4":
-      return "Préfixe IPv6 mappé IPv4 : l'adresse source est normalisée, saisissez directement le préfixe IPv4.";
-  }
-}
 
 // La liste restauree vient du parametre de partage ou de l'import, donc d'une source que le
 // formulaire n'a pas ecrite. Chaque ligne ajoutee relit toutes les autres, le cout est donc
@@ -220,42 +196,33 @@ export function setupIpFilters(): IpFiltersApi {
     field.setAttribute("aria-describedby", paragraph.id);
   }
 
-  function validateRow(row: HTMLElement, all: HTMLElement[]): boolean {
-    clearRowMessage(row);
-    const field = input(row);
-    const raw = field.value.trim();
-
-    const issue = checkIpFilterEntry(raw);
-    if (issue) {
-      setRowMessage(row, issueMessage(issue));
-      return false;
+  // Toutes les lignes d'un coup, et jamais une seule : le message d'un doublon nomme une
+  // voisine, donc il devient faux des que la liste bouge. Relire la seule ligne touchee
+  // laisserait sur les autres un message qui ne decrit plus la liste affichee.
+  function applyMessages(): HTMLElement | null {
+    const all = rows();
+    const messages = ipFilterRowMessages(all.map((row) => input(row).value.trim()));
+    let firstInvalid: HTMLElement | null = null;
+    for (let i = 0; i < all.length; i++) {
+      const row = all[i];
+      const message = messages[i];
+      if (message === null) {
+        clearRowMessage(row);
+        continue;
+      }
+      setRowMessage(row, message);
+      if (firstInvalid === null) firstInvalid = row;
     }
-
-    const canonical = canonicalIpFilter(raw);
-    const duplicateIndex = all.findIndex(
-      (other) => other !== row && canonicalIpFilter(input(other).value.trim()) === canonical,
-    );
-    if (duplicateIndex !== -1 && all.indexOf(row) > duplicateIndex) {
-      setRowMessage(row, `Ce préfixe est déjà dans la liste (ligne ${duplicateIndex + 1}).`);
-      return false;
-    }
-    return true;
+    return firstInvalid;
   }
 
   function validateAll(): boolean {
-    const all = rows();
-    let firstInvalid: HTMLInputElement | null = null;
-    for (const row of all) {
-      if (validateRow(row, all)) continue;
-      if (!firstInvalid) firstInvalid = input(row);
-    }
-    if (firstInvalid) {
-      // Un focus() dans un <details> ferme est sans effet : ouvrir d'abord.
-      details.open = true;
-      firstInvalid.focus();
-      return false;
-    }
-    return true;
+    const firstInvalid = applyMessages();
+    if (firstInvalid === null) return true;
+    // Un focus() dans un <details> ferme est sans effet : ouvrir d'abord.
+    details.open = true;
+    input(firstInvalid).focus();
+    return false;
   }
 
   function syncAddButtons(): void {
@@ -285,8 +252,7 @@ export function setupIpFilters(): IpFiltersApi {
     // Au blur, comme les headers d'auth : valider a chaque frappe ferait clignoter une
     // erreur sur chaque prefixe en cours de saisie.
     field.addEventListener("blur", () => {
-      const all = rows();
-      for (const other of all) validateRow(other, all);
+      applyMessages();
       renumber();
     });
     field.addEventListener("input", () => {
@@ -313,6 +279,10 @@ export function setupIpFilters(): IpFiltersApi {
     const index = all.indexOf(row);
     const fallback = all[index + 1] ?? all[index - 1];
     row.remove();
+    // La suppression deplace les lignes et peut lever un doublon : sans cette relecture, la
+    // ligne restante d'une paire garde l'erreur qui designait la ligne supprimee, et la
+    // designe donc elle-meme apres renumerotation.
+    applyMessages();
     renumber();
     const remaining = rows();
     if (fallback && fallback.isConnected) {
@@ -397,6 +367,10 @@ export function setupIpFilters(): IpFiltersApi {
       // etat degrade, emise pendant l'ajout, serait perdue sans etre rejouee ensuite.
       if (list.length > 0) details.open = true;
       for (const entry of list) addRow(typeof entry === "string" ? entry : String(entry), false);
+      // Apres la boucle et non dans addRow : la liste vient d'une source que le formulaire
+      // n'a pas ecrite, ses entrees invalides doivent se voir sans attendre un blur ou une
+      // generation (AC-68.5), et la detection de doublon a besoin des voisines deja posees.
+      applyMessages();
       renumber();
       return null;
     },

@@ -171,7 +171,7 @@ L'ordre d'application reste celui de la spec §11.2 : les en-têtes d'auth issus
 **Cas `X-Forwarded-For` côté logs.** La règle est celle de tout proxy correct : ne jamais faire confiance à un en-tête de provenance sans savoir combien de sauts amont sont dignes de confiance. `FGP_TRUSTED_PROXY_HOPS`, entier, défaut `0`.
 
 - `0` : `X-Forwarded-For` et `X-Real-IP` sont ignorés, l'IP vient de l'adresse du pair (`remoteAddr`).
-- `n > 0` : l'IP retenue est la **n-ième en partant de la droite** de la liste `X-Forwarded-For`, jamais la première. La partie gauche de la liste est écrite par l'appelant, la partie droite par l'infrastructure.
+- `n > 0` : l'IP retenue est la **n-ième en partant de la droite** de la liste `X-Forwarded-For`, et non de la gauche. La partie gauche de la liste est écrite par l'appelant, la partie droite par l'infrastructure.
 
 Le défaut à `0` dégrade la précision des logs derrière un routeur mal déclaré. C'est le bon arbitrage : une IP fausse dans un journal est pire qu'une IP absente, parce qu'elle sera lue comme une preuve. Le champ est de toute façon déjà tronqué en /24 ou /48.
 

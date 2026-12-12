@@ -98,11 +98,14 @@ import type { AppsPermissionsState } from "./client/types.ts";
     authDeps.addons.syncTargetWarning();
   });
 
-  setupPresets(els, state, appsPerms, doUpdateVisibility, authDeps, byok, ipFilters);
+  // Avant setupPresets : « Reinitialiser » doit pouvoir remettre l'onglet Logs a son defaut,
+  // qui ferme la consultation des journaux.
+  const logsTab = setupLogsTab(ipFilters);
+
+  setupPresets(els, state, appsPerms, doUpdateVisibility, authDeps, byok, ipFilters, logsTab);
   setupApps(els, state, appsPerms, showError, hideError, doUpdateVisibility, authDeps.addons);
   setupTtl(els);
-  const getLogsConfig = setupLogsTab(ipFilters);
-  setupGenerate(els, state, showError, hideError, getLogsConfig, authDeps, byok, ipFilters);
+  setupGenerate(els, state, showError, hideError, logsTab.read, authDeps, byok, ipFilters);
   setupClipboard();
   setupTestScope(state, authDeps);
   setupImportConfig(authDeps, state, ipFilters);
