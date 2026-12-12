@@ -137,8 +137,12 @@ constraint. Rules:
 - A blob with a non-empty \`ipFilters\` is version 6, and an older proxy rejects
   it rather than serving it from anywhere.
 - On an instance sitting behind a router that does not declare its proxy hops,
-  every request to a filtered blob is refused. That is intended: the operator
-  sets \`FGP_TRUSTED_PROXY_HOPS\`.
+  every request to a filtered blob is refused as soon as that router adds
+  \`X-Forwarded-For\` or \`X-Real-IP\`, which is what such a router normally does.
+  That is intended: the operator sets \`FGP_TRUSTED_PROXY_HOPS\`. A router adding
+  neither header is not detected. The filter is then evaluated on the peer
+  address, which is the router's own and is shared by every caller behind it, so
+  a prefix holding that address allows all of them.
 
 Error codes produced by FGP on the proxy route (\`X-FGP-Source: proxy\`):
 

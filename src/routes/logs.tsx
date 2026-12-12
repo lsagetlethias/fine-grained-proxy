@@ -5,7 +5,11 @@ import { type BlobConfig, decryptBlob, isExpired } from "../crypto/blob.ts";
 import { FGP_SOURCE_HEADER, FGP_SOURCE_PROXY } from "../constants.ts";
 import { logsEnabled } from "../logs/config.ts";
 import { resolveRequestIp } from "../net/client-ip.ts";
-import { ipAccessDenial, logsOriginChecked } from "../middleware/ip-filter.ts";
+import {
+  ipAccessDenial,
+  logsOriginChecked,
+  type UnresolvedReason,
+} from "../middleware/ip-filter.ts";
 import { computeBlobId } from "../logs/blob-id.ts";
 import { flushSince, getStreamCount, subscribe } from "../logs/store.ts";
 import type { LogEntry } from "../logs/events.ts";
@@ -36,6 +40,13 @@ const StreamErrorSchema = z
       "blob_too_large",
     ]),
     message: z.string(),
+    // Pose seulement sur un ip_forbidden dont l'origine n'a pas pu etre etablie. Le message
+    // est le meme dans les quatre cas, et les corrections sont opposees : sans ce champ la
+    // page /logs prescrit de regler FGP_TRUSTED_PROXY_HOPS a un operateur dont la valeur est
+    // deja juste, quand c'est l'en-tete ecrit par le proxy qui est en cause.
+    originReason: z
+      .enum(["untrusted_provenance", "forwarded_insufficient", "invalid_address", "no_peer"])
+      .optional(),
   })
   .openapi("LogsStreamError");
 
@@ -118,8 +129,10 @@ function jsonStreamError(
   status: 400 | 401 | 403 | 409 | 410 | 414,
   error: string,
   message: string,
+  originReason?: UnresolvedReason,
 ): Response {
-  const res = c.json({ error, message }, status);
+  const body = originReason === undefined ? { error, message } : { error, message, originReason };
+  const res = c.json(body, status);
   res.headers.set(FGP_SOURCE_HEADER, FGP_SOURCE_PROXY);
   return res;
 }
@@ -195,8 +208,17 @@ logsRoutes.get("/logs/stream", async (c) => {
   // l'emplacement unique et priver l'operateur legitime de ses journaux.
   const ipFilters = config.ipFilters ?? [];
   if (logsOriginChecked(ipFilters.length, config.logs.allowAnyOrigin === true)) {
-    const denial = ipAccessDenial(ipFilters, resolveRequestIp(c));
-    if (denial) return jsonStreamError(c, 403, "ip_forbidden", denial);
+    const resolution = resolveRequestIp(c);
+    const denial = ipAccessDenial(ipFilters, resolution);
+    if (denial) {
+      return jsonStreamError(
+        c,
+        403,
+        "ip_forbidden",
+        denial,
+        resolution.kind === "unresolved" ? resolution.reason : undefined,
+      );
+    }
   }
 
   const blobId = await computeBlobId(blobRaw);

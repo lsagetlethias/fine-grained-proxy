@@ -82,6 +82,8 @@ La conséquence que tu décris est exacte : `n` compte toutes les entrées de la
 
 ### 4.1 `setEntries` annonce dans un `<details>` fermé, donc dans le vide
 
+**Corrigé** : `setEntries` ouvre désormais le `<details>` avant d'ajouter les lignes (`src/ui/client/ip-filters.ts`). Le constat ci-dessous est celui de la revue d'origine.
+
 Dans `ip-filters.ts`, `setEntries` ajoute les lignes (chaque `addRow` appelle `renumber`, donc `syncSeverity`, donc `announce(...)` quand l'état dégradé est franchi), puis fait `details.open = true` **après**. La région `#ip-filters-status` est dans le `<details>` encore fermé : son contenu n'est pas dans l'arbre d'accessibilité, l'annonce est perdue, et `degradedAnnounced` passe à `true`, donc elle ne sera pas rejouée. Cas : import ou restauration d'une config qui porte des préfixes sur une instance dégradée. Correction : mettre `details.open = true` avant la boucle d'ajout quand `entries.length > 0`.
 
 ### 4.2 Le texte du cas « hops » donne la même consigne que le cas « provenance »
@@ -90,9 +92,13 @@ C'est la classe de défaut que tu as relevée dans `/logs`. `DegradedBlock` a bi
 
 ### 4.3 Accents manquants dans `OPERATOR_NOTE`
 
+**Corrigé** (constat historique ci-dessous, ne pas retraiter).
+
 `OPERATOR_NOTE` est écrit sans accent (« determiner », « facon », « recoit », « refuse », « places », « derriere », « redemarrer »). C'est le texte que l'utilisateur colle dans un message à son opérateur : le projet exige le français correct. À corriger, simple remplacement de chaîne.
 
 ### 4.4 `aria-labelledby` sur des éléments sans rôle nommable (c'était dans ma spec)
+
+**Corrigé** (constat historique ci-dessous, ne pas retraiter).
 
 `#ip-seen-value` (un `<p>`) et `#ip-degraded` (un `<div>`) portent `aria-labelledby`. Un paragraphe et un `div` générique n'acceptent pas de nom accessible (ARIA 1.2, nommage interdit) : l'attribut est ignoré, et un outil comme axe le remonte. C'est mon erreur dans le §5 de la spec. Correction : ajouter `role="group"` sur `#ip-degraded` (le nom sert à la navigation, pas besoin d'un landmark), et retirer `aria-labelledby` de `#ip-seen-value` (le libellé est juste au-dessus dans l'ordre de lecture).
 

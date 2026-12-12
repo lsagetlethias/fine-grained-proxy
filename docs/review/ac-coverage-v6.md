@@ -164,7 +164,4 @@ parle que de valeur non entiere ou negative. Le test couvre desormais ce que la 
 un second releve la coercition reelle sans l'approuver. `readEnvInt` est partage par toutes les
 variables entieres du projet : le durcir sort de cet axe.
 
-**AC-63.19** affirmait que le schema de `POST /api/generate` refuse une cle inconnue. Il ne le
-fait pas, et aucune route du projet ne le fait. La consequence vaut d'etre connue : une faute
-de frappe sur le nom du champ produit un blob sans filtre, en `200`, que son auteur croit
-filtre. Le test fixe le comportement constate pour qu'il ne change pas par accident.
+**AC-63.19** affirmait que le schema de `POST /api/generate` refuse une cle inconnue, ce qui etait faux a l'epoque. Corrige depuis `5e835ec` : le schema est strict, et une faute comme `ipFilterz` sort en `400 invalid_body` au lieu de produire un blob sans filtre, en `200`. Le test verifie ce refus et non plus le comportement constate.

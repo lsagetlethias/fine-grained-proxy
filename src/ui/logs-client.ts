@@ -297,22 +297,56 @@ import {
   async function handleErrorResponse(response: Response): Promise<void> {
     let code = "unknown";
     let serverMessage = "";
+    let originReason = "";
     try {
       const body = await response.json();
       if (typeof body.error === "string") code = body.error;
       if (typeof body.message === "string") serverMessage = body.message;
+      if (typeof body.originReason === "string") originReason = body.originReason;
     } catch {
       // no json
     }
 
-    const { message, retryable } = mapError(response.status, code, serverMessage);
+    const { message, retryable } = mapError(response.status, code, serverMessage, originReason);
     showError(message, retryable);
+  }
+
+  // Les quatre causes de non-resolution appellent des corrections differentes, et le refus
+  // les rend toutes avec le meme message : prescrire la plus courante ferait corriger
+  // FGP_TRUSTED_PROXY_HOPS a un operateur dont la valeur est deja juste.
+  const ORIGIN_FIXES: Record<string, string | undefined> = {
+    untrusted_provenance: "L'instance reçoit un en-tête de provenance (X-Forwarded-For ou " +
+      "X-Real-IP) alors qu'elle ne fait confiance à aucun saut amont : elle ne peut pas " +
+      "distinguer un proxy non déclaré d'un appelant qui se maquille. Son opérateur doit " +
+      "déclarer FGP_TRUSTED_PROXY_HOPS au nombre réel de proxys devant elle.",
+    forwarded_insufficient: "X-Forwarded-For est absent ou plus court que le nombre de sauts " +
+      "déclarés. Son opérateur doit baisser FGP_TRUSTED_PROXY_HOPS au nombre réel de proxys " +
+      "devant l'instance, ou faire écrire cet en-tête par le proxy qui ne le pose pas.",
+    invalid_address: "FGP_TRUSTED_PROXY_HOPS n'est pas en cause : à la position qu'il désigne, " +
+      "X-Forwarded-For ne porte pas une adresse IP. C'est le proxy devant l'instance qui écrit " +
+      "cette valeur, et c'est là qu'est la correction.",
+    no_peer: "L'instance ne lit aucune adresse pour votre connexion et ne reçoit aucun en-tête " +
+      "de provenance. FGP_TRUSTED_PROXY_HOPS n'y changerait rien : c'est la terminaison réseau " +
+      "devant l'instance qui ne lui transmet pas d'adresse.",
+  };
+
+  function unresolvedOriginMessage(reason: string): string {
+    // Cause inconnue : ne rien prescrire plutot que prescrire au hasard, la ligne de conduite
+    // du libelle des entrees sans cause.
+    const fix = ORIGIN_FIXES[reason] ??
+      "Son opérateur doit vérifier FGP_TRUSTED_PROXY_HOPS et les en-têtes de provenance écrits " +
+        "par le proxy devant l'instance.";
+    return "Ce n'est pas un problème de clé : l'instance n'a pas pu établir d'où vous appelez, " +
+      "donc elle refuse de vous servir ces journaux. La cause est dans sa configuration. " + fix +
+      " En attendant, vous pouvez générer un nouveau blob avec la case « Lire ces journaux " +
+      "depuis n'importe quelle adresse » cochée : elle lève ce contrôle pour les journaux.";
   }
 
   function mapError(
     status: number,
     code: string,
     serverMessage: string,
+    originReason: string,
   ): { message: string; retryable: boolean } {
     if (status === 400 && code === "invalid_request") {
       return { message: "Paramètre de reconnexion invalide.", retryable: false };
@@ -328,9 +362,10 @@ import {
       };
     }
     if (status === 403 && code === "ip_forbidden") {
-      // Les deux cas se distinguent par le message serveur, et le second ne retombe jamais
-      // sur le premier : annoncer « votre adresse n'est pas autorisée » a quelqu'un dont
-      // l'adresse n'a jamais pu etre lue l'enverrait corriger une liste hors de cause.
+      // Origine hors liste ou origine non etablie : le message serveur les distingue, et le
+      // second ne retombe jamais sur le premier. Annoncer « votre adresse n'est pas
+      // autorisée » a quelqu'un dont l'adresse n'a jamais pu etre lue l'enverrait corriger
+      // une liste hors de cause. La correction a prescrire, elle, vient de originReason.
       const seen = /^Request from (\S+) is not allowed/.exec(serverMessage);
       if (seen) {
         return {
@@ -342,15 +377,7 @@ import {
           retryable: false,
         };
       }
-      return {
-        message: "Ce n'est pas un problème de clé : l'instance n'a pas pu établir d'où vous " +
-          "appelez, donc elle refuse de vous servir ces journaux. La cause est dans sa " +
-          "configuration : son opérateur doit régler FGP_TRUSTED_PROXY_HOPS (le déclarer, ou le " +
-          "baisser s'il l'est déjà au-delà du nombre réel de proxys). En attendant, vous pouvez " +
-          "générer un nouveau blob avec la case « Lire ces journaux depuis n'importe quelle " +
-          "adresse » cochée : elle lève ce contrôle pour les journaux.",
-        retryable: false,
-      };
+      return { message: unresolvedOriginMessage(originReason), retryable: false };
     }
     if (status === 404) {
       return { message: "Les logs sont désactivés sur cette instance.", retryable: false };

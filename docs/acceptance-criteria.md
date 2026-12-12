@@ -4415,11 +4415,11 @@ Ref : ADR-0012 D6, qui assume le changement de comportement. Ces criteres fixent
 **When** le durcissement est en place
 **Then** sa seconde assertion (`X-Forwarded-For` vide a un saut rend l'adresse du pair) est **fausse** et doit rendre l'absence de resolution, et son intitule doit cesser d'annoncer un repli que le code ne fait plus. AC-45.10 est remplace par AC-60.8 et AC-60.12, qui separent le cas « liste juste assez longue » du cas « en-tete vide ». La correction se fait par reecriture du critere, jamais par suppression de l'assertion
 
-### AC-61.9 TROU DE DESIGN : l'interface `/logs` ne distingue pas une adresse absente d'une cellule vide
+### AC-61.9 TROU DE DESIGN (historique, corrige) : l'interface `/logs` ne distingue pas une adresse absente d'une cellule vide
 
 **Given** une entree network sans champ `ipPrefix`, affichee dans la page `/logs`
 **When** l'operateur consulte la colonne d'adresse
-**Then** la cellule doit dire que l'adresse n'a pas pu etre etablie, pas rester vide. `src/ui/logs-client.ts` affecte aujourd'hui `entry.ipPrefix` directement au contenu textuel, donc le durcissement produit une colonne vide sans explication, sur le cas de deploiement le plus courant (instance derriere un routeur non declare). Le copy revient au PO et la forme au designer : aucun des deux n'a ete saisi de ce point, qui n'est ni dans l'ADR ni dans la spec de design
+**Then** la cellule doit dire que l'adresse n'a pas pu etre etablie, pas rester vide. **Constat historique, corrige** : `src/ui/logs-client.ts` affiche desormais « origine non resolue » (voir AC-61.16). Le diagnostic d'origine etait : `src/ui/logs-client.ts` affectait `entry.ipPrefix` directement au contenu textuel, donc le durcissement produisait une colonne vide sans explication, sur le cas de deploiement le plus courant (instance derriere un routeur non declare). Le copy est venu du PO et la forme du designer, ce point est desormais dans la spec de design
 
 ### AC-61.11 VERROU : la liste des champs possibles de l'entree network est fermee
 
@@ -5079,11 +5079,11 @@ Ref : decision du lead du 2026-12-09, qui **supprime** la route `GET /api/client
 **When** `GET /api/client-ip` est appele et l'OpenAPI est inspecte
 **Then** la route n'existe pas, et n'apparait pas dans la specification. La decision du lead la supprime du contrat de design
 
-### AC-67.10 TROU DE DESIGN : quatre des six etats du bloc d'adresse n'ont plus de sens
+### AC-67.10 TROU DE DESIGN (historique, reconcilie) : quatre des six etats du bloc d'adresse n'ont plus de sens
 
 **Given** `docs/design/ip-filtering-ui.md` §3.1 et §6, qui definissent six etats pour le bloc d'adresse (`loading`, `ok`, `untrusted`, `unknown`, `error`) et un bouton « Actualiser » qui appelle le endpoint supprime
 **When** l'adresse est rendue cote serveur
-**Then** la reconciliation attendue est celle que le lead et le designer tranchent. En rendu serveur il n'y a pas de `loading` (la valeur est dans le HTML au premier octet), pas d'`error` (l'echec de contact du endpoint n'existe plus), et le bouton « Actualiser » n'a plus de cible, un rechargement complet de page etant son seul equivalent. Trois etats restent utiles : resolu, degrade, et pair illisible. Le designer n'a pas ete saisi de cette consequence, et son document est normatif sur un contrat qui n'existe plus
+**Then** **Constat historique, reconcilie** : `docs/design/ip-filtering-ui.md` definit desormais le rendu serveur, ses trois etats (resolu, degrade, pair illisible) et l'absence de bouton « Actualiser » (voir AC-67 suivants et le recapitulatif de fin de fichier). Le constat d'origine etait : la reconciliation attendue est celle que le lead et le designer tranchent. En rendu serveur il n'y a pas de `loading` (la valeur est dans le HTML au premier octet), pas d'`error` (l'echec de contact du endpoint n'existe plus), et le bouton « Actualiser » n'a plus de cible, un rechargement complet de page etant son seul equivalent. Trois etats restent utiles : resolu, degrade, et pair illisible. Le document du designer etait alors normatif sur un contrat qui n'existait plus
 
 ---
 

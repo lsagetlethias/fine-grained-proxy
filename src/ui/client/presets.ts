@@ -6,6 +6,7 @@ import { syncAuthModeVisibility } from "./auth-mode.ts";
 import type { AuthModeDeps } from "./auth-mode.ts";
 import type { ByokApi } from "./byok.ts";
 import type { IpFiltersApi } from "./ip-filters.ts";
+import type { LogsTabApi } from "./logs-tab.ts";
 
 export function setupPresets(
   els: Elements,
@@ -15,6 +16,7 @@ export function setupPresets(
   authDeps: AuthModeDeps,
   byok: ByokApi,
   ipFilters: IpFiltersApi,
+  logsTab: LogsTabApi,
 ): void {
   const btnPresetScalingo = assertElement("btn-preset-scalingo", HTMLButtonElement);
   btnPresetScalingo.addEventListener("click", function () {
@@ -58,6 +60,10 @@ export function setupPresets(
     // Une restriction d'origine laissee en place sur un formulaire que l'utilisateur croit
     // remis a zero reapparait dans le blob suivant : la generation relit la liste affichee.
     ipFilters.reset();
+    // Les deux vont ensemble : vider la liste sans decocher la case laisse le formulaire dans
+    // un etat qu'aucun ecran n'affiche, ou la liste ajoutee ensuite part avec une consultation
+    // de journaux ouverte a toute origine.
+    logsTab.reset();
     syncAuthModeVisibility();
 
     const keys = Object.keys(appsPerms);

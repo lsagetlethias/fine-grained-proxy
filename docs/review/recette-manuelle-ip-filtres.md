@@ -2,7 +2,7 @@
 
 **Auteur** : testeur / QA
 **Ref AC** : serie AC-63 a AC-68 de `docs/acceptance-criteria.md`
-**Duree totale** : environ 10 minutes, sequences A et B.
+**Duree totale** : environ 12 minutes, sequences A, B et C.
 
 ## A quoi sert ce document
 
@@ -15,7 +15,7 @@ Defaut que la sequence A garde : l'utilisateur voyait ses filtres a l'ecran et c
 ## Prerequis
 
 ```
-FGP_SALT=<valeur quelconque> pnpm run dev
+FGP_SALT=test pnpm run dev
 ```
 
 Ouvrir `http://localhost:8000/` dans un navigateur, console ouverte. Le lien de partage est le parametre `c` de l'URL de la page, mis a jour par `history.replaceState` : le lire dans la barre d'adresse, ou taper `new URL(location.href).searchParams.get("c")` dans la console pour comparer deux valeurs.
@@ -60,7 +60,20 @@ Couvre le defaut de synchronisation du lien avec la liste d'origines.
 
 Une configuration partagee ou importee portant plus de `MAX_IP_FILTERS` (16) prefixes est **refusee** : la liste reste vide, elle n'est jamais tronquee. Le message donne le nombre recu et le maximum.
 
-**B.1 (lien de partage)** Fabriquer un lien portant 17 prefixes. Le plus simple : generer un lien avec 16 prefixes distincts (`10.0.0.0/24` a `10.0.15.0/24`), puis, dans la console, encoder une configuration a 17 entrees avec la meme fonction que la page (`encodePublicConfig`), ou demander au dev un lien de test. Ouvrir ce lien dans un nouvel onglet.
+**B.1 (lien de partage)** Fabriquer un lien portant 17 prefixes. Coller ceci dans la console de la page `http://localhost:8000/` (meme encodage que `encodePublicConfig` : JSON, gzip, base64url) :
+
+```
+(async () => {
+  const config = { target: "https://api.example.com", auth: "test", scopes: ["GET:/v1/*"], ttl: 86400,
+    ipFilters: Array.from({ length: 17 }, (_, i) => `10.0.${i}.0/24`) };
+  const gz = new Blob([JSON.stringify(config)]).stream().pipeThrough(new CompressionStream("gzip"));
+  const bytes = new Uint8Array(await new Response(gz).arrayBuffer());
+  const c = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  console.log(`${location.origin}/?c=${c}`);
+})();
+```
+
+Copier l'URL affichee et l'ouvrir dans un nouvel onglet.
 
 **Attendu** :
 - une erreur est affichee **en ligne** (zone d'erreur du formulaire), qui commence par « Configuration partagee : liste d'origines non restauree » et contient « 17 prefixes pour un maximum de 16 » ;
@@ -76,6 +89,26 @@ Une configuration partagee ou importee portant plus de `MAX_IP_FILTERS` (16) pre
 **B.3 (limite exacte)** Ouvrir un lien portant exactement 16 prefixes.
 
 **Attendu** : les 16 lignes sont restaurees, aucun message, et le bouton « + Ajouter un prefixe » est desactive.
+
+---
+
+## Sequence C : « Reinitialiser » decoche la dispense des journaux (2 minutes)
+
+Defaut couvert : apres « Reinitialiser », la case de dispense restait cochee et le blob suivant portait `allowAnyOrigin` sans que l'utilisateur le voie. Ce comportement touche le DOM et n'a pas de test automatise.
+
+**C.1** Ouvrir l'onglet Logs. Cocher « Activer les logs », puis « Lire ces journaux depuis n'importe quelle adresse ».
+
+**C.2** Dans la section des origines autorisees, ajouter `203.0.113.0/24`.
+
+**C.3** Cliquer sur « Reinitialiser ».
+
+**Attendu** : la case « Lire ces journaux depuis n'importe quelle adresse » est decochee, et la ligne de refus du bloc degrade (celle qui annonce que les journaux restent refuses) a disparu.
+
+**C.4** Rajouter un prefixe (par exemple `203.0.113.0/24`), remplir une cible et un scope minimaux, puis generer le blob. Decoder la configuration du blob (section d'import, ou lien de partage).
+
+**Attendu** : le blob ne porte pas `allowAnyOrigin`.
+
+**Echec caracteristique** : case encore cochee apres C.3, ou `allowAnyOrigin` present en C.4.
 
 ---
 
