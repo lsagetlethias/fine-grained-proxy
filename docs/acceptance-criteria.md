@@ -5019,6 +5019,36 @@ C'est le seul endroit du lot ou une origine non etablie n'entraine pas de refus,
 **When** `POST /api/decode` est appele avec ce blob et la bonne cle, depuis une adresse hors liste
 **Then** la reponse est `200` et la configuration est rendue. Le controle ne porte pas sur `/api/*`, ce que `docs/specs.md` §20.5 doit continuer d'affirmer apres la correction de sa phrase sur `/logs/stream`. La consequence sur la non-divulgation de la liste est traitee en AC-68.4
 
+### AC-66.17 Origine etablie hors liste : le corps ne porte pas `originReason`
+
+**Given** `FGP_LOGS_ENABLED=1`, `FGP_TRUSTED_PROXY_HOPS=1`, un blob avec `ipFilters: ["203.0.113.0/24"]` et `logs: { enabled: true, detailed: false }`, et un appelant resolu a `198.51.100.9`
+**When** `GET /logs/stream` est appele avec le blob et la bonne cle
+**Then** la reponse est `403 ip_forbidden` et son corps est exactement `{error, message}`, sans `originReason`. Le champ est un diagnostic de resolution, pas de refus : pose sur un refus dont l'origine est connue, il ferait prescrire a la page `/logs` un reglage d'en-tete la ou la seule correction possible est la liste du blob
+
+### AC-66.18 Zero saut declare et en-tete de provenance : `originReason` vaut `untrusted_provenance`
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=0` (ou absente) et le meme blob a liste non vide
+**When** `GET /logs/stream` est appele avec un `X-Forwarded-For`, puis avec un `X-Real-IP` seul
+**Then** les deux recoivent `403 ip_forbidden` avec `originReason: "untrusted_provenance"`. La correction prescrite est de declarer les sauts, et c'est la seule des quatre a porter sur `FGP_TRUSTED_PROXY_HOPS`
+
+### AC-66.19 Sauts declares et `X-Forwarded-For` absent ou trop court : `originReason` vaut `forwarded_insufficient`
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` puis `=3`, et le meme blob a liste non vide
+**When** `GET /logs/stream` est appele sans `X-Forwarded-For`, puis avec une liste de deux entrees sous trois sauts declares
+**Then** les deux recoivent `403 ip_forbidden` avec `originReason: "forwarded_insufficient"`. La correction prescrite est opposee a celle d'AC-66.18 : la valeur des sauts n'est pas en cause, c'est l'en-tete que le proxy amont n'ecrit pas, ou qu'il ecrit plus court que les sauts declares
+
+### AC-66.20 Sauts declares et valeur retenue qui n'est pas une adresse : `originReason` vaut `invalid_address`
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=1` et le meme blob a liste non vide
+**When** `GET /logs/stream` est appele avec `X-Forwarded-For: not-an-ip`, puis avec une valeur dont le suffixe apres `:` n'est pas un port
+**Then** les deux recoivent `403 ip_forbidden` avec `originReason: "invalid_address"`. L'en-tete est present et assez long : ce que l'infrastructure y ecrit n'est pas lisible comme une adresse
+
+### AC-66.21 Aucun en-tete de provenance et aucun pair lisible : `originReason` vaut `no_peer`
+
+**Given** `FGP_TRUSTED_PROXY_HOPS=0`, le meme blob a liste non vide, et une requete servie sans socket, donc sans adresse de pair
+**When** `GET /logs/stream` est appele sans aucun en-tete de provenance
+**Then** la reponse est `403 ip_forbidden` avec `originReason: "no_peer"`. Cet etat n'est atteignable qu'en l'absence de socket : derriere un serveur Node reel le pair existe toujours, et c'est `app.request` qui le rend observable. Le test le dit explicitement, pour que personne ne lise cette couverture comme celle d'un deploiement
+
 ---
 
 ## AC-67 : Page de configuration, adresse vue rendue cote serveur

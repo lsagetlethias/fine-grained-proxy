@@ -59,13 +59,14 @@ function streamHeaders(blob: string, from: string): Record<string, string> {
   return { "X-FGP-Blob": blob, "X-FGP-Key": CLIENT_KEY, "X-Forwarded-For": from };
 }
 
-async function openStream(blob: string, from: string): Promise<Response> {
+async function openStreamWith(headers: Record<string, string>): Promise<Response> {
   const controller = new AbortController();
   openControllers.push(controller);
-  return await app.request("/logs/stream", {
-    headers: streamHeaders(blob, from),
-    signal: controller.signal,
-  });
+  return await app.request("/logs/stream", { headers, signal: controller.signal });
+}
+
+async function openStream(blob: string, from: string): Promise<Response> {
+  return await openStreamWith(streamHeaders(blob, from));
 }
 
 // Un flux ouvert ne se termine jamais : on verifie l'en-tete puis on abandonne la lecture.
@@ -333,6 +334,111 @@ test("AC-66.8: /logs/stream est absent de l'OpenAPI servi", {
     const codes: string[] = schema.properties?.error?.enum ?? [];
     assertEquals(codes.includes("ip_forbidden"), true, JSON.stringify(codes));
     assertEquals(codes.includes("logs_not_enabled"), true, JSON.stringify(codes));
+  } finally {
+    clearEnv();
+  }
+});
+
+// AC-66.17 a AC-66.21 : le champ originReason du corps du 403. Le message de refus est le
+// meme dans les quatre cas d'origine non etablie, et les corrections sont opposees : c'est
+// ce champ, et lui seul, qui permet a la page /logs de prescrire la bonne.
+async function denialBody(
+  headers: Record<string, string>,
+): Promise<{ error: string; message: string; originReason?: string; keys: string[] }> {
+  const res = await openStreamWith(headers);
+  assertEquals(res.status, 403);
+  assertEquals(res.headers.get("X-FGP-Source"), "proxy");
+  const body = await res.json();
+  assertEquals(body.error, "ip_forbidden");
+  return { ...body, keys: Object.keys(body).sort() };
+}
+
+function baseHeaders(blob: string): Record<string, string> {
+  return { "X-FGP-Blob": blob, "X-FGP-Key": CLIENT_KEY };
+}
+
+test("AC-66.17: une origine etablie hors liste ne porte pas originReason", async () => {
+  setEnv();
+  _resetStoreForTests();
+  try {
+    const body = await denialBody({ ...baseHeaders(await makeBlob()), "X-Forwarded-For": REFUSED });
+    assertEquals(body.message, `Request from ${REFUSED} is not allowed`);
+    // Exactement {error, message} : le champ est un diagnostic de resolution, pas de refus.
+    // Pose ici, il ferait prescrire un reglage d'en-tete la ou la liste du blob est la seule
+    // correction possible.
+    assertEquals(body.keys, ["error", "message"]);
+    assertEquals(body.originReason, undefined);
+  } finally {
+    clearEnv();
+  }
+});
+
+test("AC-66.18: zero saut et en-tete de provenance donnent untrusted_provenance", async () => {
+  setEnv();
+  _resetStoreForTests();
+  try {
+    process.env.FGP_TRUSTED_PROXY_HOPS = "0";
+    const blob = await makeBlob();
+    for (const header of ["X-Forwarded-For", "X-Real-IP"]) {
+      const body = await denialBody({ ...baseHeaders(blob), [header]: ALLOWED });
+      assertEquals(body.message, "Request source address could not be established", header);
+      assertEquals(body.originReason, "untrusted_provenance", header);
+    }
+  } finally {
+    clearEnv();
+  }
+});
+
+test("AC-66.19: des sauts declares sans en-tete assez long donnent forwarded_insufficient", async () => {
+  setEnv();
+  _resetStoreForTests();
+  try {
+    const blob = await makeBlob();
+
+    process.env.FGP_TRUSTED_PROXY_HOPS = "1";
+    const absent = await denialBody(baseHeaders(blob));
+    assertEquals(absent.originReason, "forwarded_insufficient");
+
+    // Trois sauts declares pour deux entrees : aucune des deux n'a ete ecrite par une
+    // infrastructure de confiance, donc aucune n'est retenue.
+    process.env.FGP_TRUSTED_PROXY_HOPS = "3";
+    const tooShort = await denialBody({
+      ...baseHeaders(blob),
+      "X-Forwarded-For": `${REFUSED}, ${ALLOWED}`,
+    });
+    assertEquals(tooShort.originReason, "forwarded_insufficient");
+  } finally {
+    clearEnv();
+  }
+});
+
+test("AC-66.20: une valeur retenue illisible donne invalid_address", async () => {
+  setEnv();
+  _resetStoreForTests();
+  try {
+    const blob = await makeBlob();
+    // L'en-tete est present et assez long : la distinction avec forwarded_insufficient
+    // porte sur ce que l'infrastructure y a ecrit, pas sur le reglage des sauts.
+    for (const value of ["not-an-ip", `${ALLOWED}:notaport`]) {
+      const body = await denialBody({ ...baseHeaders(blob), "X-Forwarded-For": value });
+      assertEquals(body.originReason, "invalid_address", value);
+    }
+  } finally {
+    clearEnv();
+  }
+});
+
+test("AC-66.21: aucune provenance et aucun pair lisible donnent no_peer", async () => {
+  setEnv();
+  _resetStoreForTests();
+  try {
+    // Etat atteignable uniquement sans socket : app.request n'en ouvre pas, donc
+    // getConnInfo leve et l'adresse du pair est vide. Derriere un serveur Node reel le pair
+    // existe toujours, et ce cas ne decrit donc aucun deploiement.
+    process.env.FGP_TRUSTED_PROXY_HOPS = "0";
+    const body = await denialBody(baseHeaders(await makeBlob()));
+    assertEquals(body.message, "Request source address could not be established");
+    assertEquals(body.originReason, "no_peer");
   } finally {
     clearEnv();
   }
