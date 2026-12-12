@@ -18,6 +18,33 @@ export type OriginBannerDecision =
     other: number;
   };
 
+// L'annonce de l'origine est differee : elle part avec la prochaine annonce de requete, pour
+// ne pas etre recouverte par elle. Entre sa mise en file et son emission, la banniere peut
+// disparaitre, et l'etat vit donc en deux temps.
+export interface OriginAnnounceState {
+  // Pose a l'emission et non a la mise en file : une annonce annulee avant d'etre lue n'a
+  // jamais ete faite, et une cause qui reapparait doit pouvoir etre annoncee une fois.
+  announced: boolean;
+  pending: boolean;
+}
+
+export const NO_ORIGIN_ANNOUNCE: OriginAnnounceState = { announced: false, pending: false };
+
+export function originAnnounceOnSync(
+  state: OriginAnnounceState,
+  variant: OriginBannerDecision["variant"],
+): OriginAnnounceState {
+  // Plus de banniere, plus rien a annoncer : renvoyer vers une explication absente est pire
+  // que de se taire, le lecteur d'ecran est seul a l'entendre et ne trouvera rien.
+  if (variant === "none") return { announced: state.announced, pending: false };
+  if (state.announced || state.pending) return state;
+  return { announced: false, pending: true };
+}
+
+export function originAnnounceOnEmit(state: OriginAnnounceState): OriginAnnounceState {
+  return state.pending ? { announced: true, pending: false } : state;
+}
+
 export function decideOriginBanner(
   unresolvedCauses: readonly (string | undefined)[],
   total: number,

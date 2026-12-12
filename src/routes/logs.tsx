@@ -5,7 +5,7 @@ import { type BlobConfig, decryptBlob, isExpired } from "../crypto/blob.ts";
 import { FGP_SOURCE_HEADER, FGP_SOURCE_PROXY } from "../constants.ts";
 import { logsEnabled } from "../logs/config.ts";
 import { resolveRequestIp } from "../net/client-ip.ts";
-import { ipAccessDenial } from "../middleware/ip-filter.ts";
+import { ipAccessDenial, logsOriginChecked } from "../middleware/ip-filter.ts";
 import { computeBlobId } from "../logs/blob-id.ts";
 import { flushSince, getStreamCount, subscribe } from "../logs/store.ts";
 import type { LogEntry } from "../logs/events.ts";
@@ -193,8 +193,9 @@ logsRoutes.get("/logs/stream", async (c) => {
   // Avant la detection du conflit de stream et avant le flush du buffer : un seul stream est
   // autorise par blob, donc un refus place apres laisserait un appelant hors liste occuper
   // l'emplacement unique et priver l'operateur legitime de ses journaux.
-  if (config.logs.allowAnyOrigin !== true && config.ipFilters && config.ipFilters.length > 0) {
-    const denial = ipAccessDenial(config.ipFilters, resolveRequestIp(c));
+  const ipFilters = config.ipFilters ?? [];
+  if (logsOriginChecked(ipFilters.length, config.logs.allowAnyOrigin === true)) {
+    const denial = ipAccessDenial(ipFilters, resolveRequestIp(c));
     if (denial) return jsonStreamError(c, 403, "ip_forbidden", denial);
   }
 

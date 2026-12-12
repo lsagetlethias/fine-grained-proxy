@@ -386,7 +386,7 @@ Refusées à la génération avec un message nommant l'entrée, et au déchiffre
 
 ### 13.4 Coût
 
-Aucune résolution DNS, aucun parsing de texte sur le chemin chaud au-delà de l'adresse source de la requête, et 16 comparaisons de préfixes au pire. Le critère de la section 11 (aucune primitive optionnelle ne doit coûter plus cher que la dérivation PBKDF2 obligatoire) est tenu, **et mesuré** : 13,6 µs dans le pire cas (16 préfixes IPv6 en /128, appelant refusé), 0,95 µs dans le cas courant (deux préfixes IPv4 autorisés). Sur la même machine, la dérivation PBKDF2 mesure 10,5 ms, soit un rapport de 1 à 770 : trois ordres de grandeur de marge. Le chiffre de 11,6 ms de la section 11 est une mesure antérieure, faite ailleurs, et n'est pas remis en cause ici.
+Aucune résolution DNS. Chaque préfixe examiné est parsé à la volée depuis son texte (`parsePrefix`), en plus de l'adresse source de la requête, puis comparé : 16 parsings et 16 comparaisons au pire. Le critère de la section 11 (aucune primitive optionnelle ne doit coûter plus cher que la dérivation PBKDF2 obligatoire) est tenu, **et mesuré** : 13,6 µs dans le pire cas (16 préfixes IPv6 en /128, appelant refusé), 0,95 µs dans le cas courant (deux préfixes IPv4 autorisés). Sur la même machine, la dérivation PBKDF2 mesure 10,5 ms, soit un rapport de 1 à 770 : trois ordres de grandeur de marge. Le chiffre de 11,6 ms de la section 11 est une mesure antérieure, faite ailleurs, et n'est pas remis en cause ici.
 
 ### 13.5 Ce que ces limites ne font pas
 

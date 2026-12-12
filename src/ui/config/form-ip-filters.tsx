@@ -356,9 +356,13 @@ export function IpGenerateWarning({ seen }: { seen: SeenAddress }) {
             proxy.
           </>
         )}{" "}
+        {/* Le href reste la cible du repli sans script, le renvoi vise le bloc d'explication
+            lui-meme : setupDocLinks ouvre le <details> qui le contient avant de lui donner
+            le focus, ce que la navigation par fragment ne fait pas dans tous les moteurs. */}
         <a
           href="#ip-filters-details"
           id="ip-generate-warning-link"
+          data-goto-doc="ip-degraded"
           class="rounded-sm font-medium underline focus:outline-hidden focus:ring-2 focus:ring-fgp-500"
         >
           Voir le d&eacute;tail

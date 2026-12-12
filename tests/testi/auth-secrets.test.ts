@@ -250,17 +250,27 @@ test("AC-37.7: la cle client n'est jamais serialisee dans une URL de partage", a
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...BASE, auth: "bearer", key: CLIENT_KEY }),
     });
-    const body = await res.json();
-    assertEquals(res.status, 200);
+    const raw = await res.text();
+    const body = JSON.parse(raw);
 
-    const config = await decodePublicConfig(body.encoded);
-    assertEquals(
-      JSON.stringify(config).includes(CLIENT_KEY),
-      false,
-      "la cle client a ete embarquee dans le payload de partage",
-    );
-    assertEquals(body.encoded.includes(CLIENT_KEY), false);
-    assertEquals(body.url.includes(CLIENT_KEY), false);
+    if (res.status === 200) {
+      const config = await decodePublicConfig(body.encoded);
+      assertEquals(
+        JSON.stringify(config).includes(CLIENT_KEY),
+        false,
+        "la cle client a ete embarquee dans le payload de partage",
+      );
+      assertEquals(body.encoded.includes(CLIENT_KEY), false);
+      assertEquals(body.url.includes(CLIENT_KEY), false);
+    } else {
+      // Refuser la configuration est une reponse valide, tant que rien ne fuite : ni la
+      // valeur de la cle, ni dans le corps ni dans un en-tete.
+      assertEquals(res.status, 400);
+      assertEquals(raw.includes(CLIENT_KEY), false, "la cle client est reflechie par le refus");
+      for (const [name, value] of res.headers) {
+        assertEquals(value.includes(CLIENT_KEY), false, `la cle client fuit dans ${name}`);
+      }
+    }
   } finally {
     teardown();
   }

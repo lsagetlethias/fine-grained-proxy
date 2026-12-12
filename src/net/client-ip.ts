@@ -7,7 +7,7 @@ import {
   parseSourceIp,
   type UnresolvedReason,
 } from "../middleware/ip-filter.ts";
-import { classifyLiteralHost } from "./egress.ts";
+import { isBlockedAddress } from "./egress.ts";
 import { readEnvInt } from "../env.ts";
 
 // Symetrie d'egress.ts : celui-ci dit ou le processus a le droit d'aller, celui-la dit qui
@@ -37,11 +37,14 @@ function unresolved(reason: UnresolvedReason, peerRaw: string): ClientIpResoluti
   const address = parseSourceIp(peerRaw);
   if (address === null) return { kind: "unresolved", reason, publicPeer: null };
   const ip = formatIp(address);
-  // classifyLiteralHost tranche sans DNS, sur la chaine seule : rien a attendre ici.
+  // isBlockedAddress et non classifyLiteralHost : celle-la rend « public » des que
+  // FGP_EGRESS_ALLOW_PRIVATE est pose, et ce commutateur dit ou le processus a le droit
+  // d'aller, pas ce que le proxy a le droit de reveler de son reseau. Un pair prive reste
+  // donc masque meme quand la classification des destinations est coupee (AC-65.5).
   return {
     kind: "unresolved",
     reason,
-    publicPeer: classifyLiteralHost(ip) === null ? ip : null,
+    publicPeer: isBlockedAddress(ip) ? null : ip,
   };
 }
 

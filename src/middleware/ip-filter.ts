@@ -52,7 +52,11 @@ export type IpFilterIssue =
   | { code: "empty" }
   | { code: "too-long" }
   | { code: "hostname" }
-  | { code: "missing-length" }
+  // La suggestion porte la longueur de l'hote unique de la famille saisie. Un /32 propose sur
+  // une adresse v6 serait refuse au coup suivant pour bits hote non nuls, et ne designerait
+  // de toute facon pas un hote unique : la correction proposee doit etre acceptable telle
+  // quelle (AC-63.11).
+  | { code: "missing-length"; suggestion: string }
   | { code: "invalid-address" }
   | { code: "invalid-length" }
   | { code: "zero-length" }
@@ -259,7 +263,9 @@ function parsePrefix(entry: string): ParsedPrefix | IpFilterIssue {
   if (/[^0-9a-fA-F:./]/.test(entry)) return { code: "hostname" };
 
   const slash = entry.indexOf("/");
-  if (slash === -1) return { code: "missing-length" };
+  if (slash === -1) {
+    return { code: "missing-length", suggestion: `${entry}/${entry.includes(":") ? 128 : 32}` };
+  }
   if (entry.indexOf("/", slash + 1) !== -1) return { code: "invalid-length" };
 
   const lengthText = entry.slice(slash + 1);
@@ -308,13 +314,24 @@ export function canonicalIpFilter(entry: string): string | null {
   return `${formatIp(parsed)}/${parsed.length}`;
 }
 
-export function checkIpFilterList(raw: unknown): IpFilterListIssue | null {
+// Forme et plafond seuls, sans le dialecte des entrees. Un appelant qui va payer un cout
+// proportionnel au nombre d'entrees le borne avec ceci avant de le payer (ADR-0010), et
+// garde la validation entree par entree pour apres : une entree hors dialecte doit rester
+// affichable pour porter son message, une liste hors plafond non.
+export function checkIpFilterListShape(raw: unknown): IpFilterListIssue | null {
   if (!Array.isArray(raw)) return { code: "not-a-list" };
   if (raw.length > MAX_IP_FILTERS) return { code: "too-many", count: raw.length };
+  return null;
+}
+
+export function checkIpFilterList(raw: unknown): IpFilterListIssue | null {
+  const shape = checkIpFilterListShape(raw);
+  if (shape) return shape;
+  const list = raw as unknown[];
 
   const seen = new Map<string, number>();
-  for (let i = 0; i < raw.length; i++) {
-    const value: unknown = raw[i];
+  for (let i = 0; i < list.length; i++) {
+    const value: unknown = list[i];
     if (typeof value !== "string") {
       return { code: "entry", index: i, entry: String(value), issue: { code: "invalid-address" } };
     }
@@ -353,7 +370,7 @@ function issueMessage(entry: string, issue: IpFilterIssue): string {
     case "hostname":
       return `IP filter '${entry}' is not a CIDR prefix: hostnames are not accepted, write for example 203.0.113.0/24`;
     case "missing-length":
-      return `IP filter '${entry}' is missing its prefix length, write for example ${entry}/32`;
+      return `IP filter '${entry}' is missing its prefix length, write for example ${issue.suggestion}`;
     case "invalid-address":
       return `IP filter '${entry}' is not a valid IP address`;
     case "invalid-length":
@@ -423,6 +440,14 @@ export function ipAccessDenial(
   }
   if (matchesIpFilters(resolution.address, filters)) return null;
   return `Request from ${resolution.ip} is not allowed`;
+}
+
+// Porte d'entree unique du controle d'origine des journaux (ADR-0012 D10) : la route
+// /logs/stream et la case du formulaire la lisent toutes les deux, sinon l'interface finit
+// par annoncer un refus que le serveur n'applique pas. C'est le defaut que checkRequestAccess
+// ferme pour le proxy.
+export function logsOriginChecked(filterCount: number, allowAnyOrigin: boolean): boolean {
+  return !allowAnyOrigin && filterCount > 0;
 }
 
 export function singlePrefix(address: ParsedIp): string {

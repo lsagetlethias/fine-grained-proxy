@@ -1,3 +1,4 @@
+import { logsOriginChecked } from "../../middleware/ip-filter.ts";
 import { assertElement } from "./elements.ts";
 import type { IpFiltersApi } from "./ip-filters.ts";
 
@@ -77,7 +78,11 @@ export function setupLogsTab(ipFilters: IpFiltersApi): () => LogsFormConfig | nu
     // la couleur seule.
     if (noteIcon) noteIcon.hidden = state !== "open" && state !== "open-degraded";
     if (degradedLogsLine) {
-      degradedLogsLine.hidden = !enabledBox.checked || anyOriginBox.checked;
+      // Le refus porte sur ce que le serveur controle vraiment : sans liste d'origines il ne
+      // regarde pas d'ou vient la consultation, annoncer son refus serait faux. Le reste du
+      // bloc degrade, lui, reste affiche : l'instance ignore toujours qui appelle.
+      degradedLogsLine.hidden = !enabledBox.checked ||
+        !logsOriginChecked(filterCount, anyOriginBox.checked);
     }
   }
 
