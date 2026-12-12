@@ -98,7 +98,7 @@ import type { AppsPermissionsState } from "./client/types.ts";
     authDeps.addons.syncTargetWarning();
   });
 
-  setupPresets(els, state, appsPerms, doUpdateVisibility, authDeps, byok);
+  setupPresets(els, state, appsPerms, doUpdateVisibility, authDeps, byok, ipFilters);
   setupApps(els, state, appsPerms, showError, hideError, doUpdateVisibility, authDeps.addons);
   setupTtl(els);
   const getLogsConfig = setupLogsTab(ipFilters);

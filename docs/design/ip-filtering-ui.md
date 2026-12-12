@@ -111,7 +111,7 @@ La sévérité se pilote par l'état du formulaire, pas par un événement (mêm
 
 ### 3.4 Ligne de liste
 
-Normale, erreur (`aria-invalid="true"` plus message rouge sous la ligne), avertissement non bloquant (préfixe `/0`, message ambre sous la ligne, pas d'`aria-invalid`).
+Deux états : normale, erreur (`aria-invalid="true"` plus message rouge sous la ligne). Il n'y a pas d'avertissement non bloquant par ligne : un préfixe `/0` est une erreur (code `zero-length`, §7.1), il bloque la génération.
 
 ### 3.5 Plafond
 
@@ -362,7 +362,7 @@ export function IpFiltersSection({ seen }: { seen: IpSeen }) {
   <button type="button" data-ip-remove aria-label="Supprimer le préfixe 1" class={REMOVE_BTN_CLASS}>
     <TrashIcon />
   </button>
-  {/* message d'erreur ou d'avertissement injecté ici, voir 5.2 */}
+  {/* message d'erreur injecté ici, voir 5.2 */}
 </div>
 ```
 
@@ -370,7 +370,7 @@ export function IpFiltersSection({ seen }: { seen: IpSeen }) {
 
 ### 5.2 Messages sous la ligne
 
-Erreur, mêmes classes que `auth-headers.ts` : `w-full flex items-start gap-1.5 text-xs text-red-700 dark:text-red-300` avec l'icône triangle. Avertissement : mêmes classes avec `text-amber-800 dark:text-amber-300`. Un `<p data-ip-message>` par ligne, `id="ip-message-{uid}"`, référencé par `aria-describedby` de l'input.
+Erreur, mêmes classes que `auth-headers.ts` : `w-full flex items-start gap-1.5 text-xs text-red-700 dark:text-red-300` avec l'icône triangle. Pas de variante ambre : aucun refus de ligne n'est non bloquant. Un `<p data-ip-message>` par ligne, `id="ip-message-{uid}"`, référencé par `aria-describedby` de l'input.
 
 ### 5.3 Récapitulatif avant génération (`#ip-generate-warning`)
 
@@ -413,12 +413,16 @@ Un seul validateur pur, partagé avec le serveur (le client importe déjà `chec
 | `hostname` (contient des lettres hors hexa/`:`) | « Les noms d'hôte ne sont pas acceptés. Saisissez un préfixe CIDR, par exemple 203.0.113.0/24. » |
 | `missing-length` | « Précisez la longueur du préfixe : /32 pour une adresse IPv4 seule, /128 pour IPv6 (203.0.113.7/32). » |
 | `invalid-address` | « Adresse invalide. » |
-| `invalid-length` | « Longueur de préfixe invalide : 0 à 32 en IPv4, 0 à 128 en IPv6. » |
+| `invalid-length` | « Longueur de préfixe invalide : 1 à 32 en IPv4, 1 à 128 en IPv6. » |
+| `zero-length` | « Un préfixe /0 autorise toutes les adresses de sa famille : il ne restreint rien, FGP le refuse. » |
+| `host-bits` | « Les bits au-delà de la longueur du préfixe doivent être nuls. Utilisez {forme corrigée}. » |
+| `mapped-v4` | « Préfixe IPv6 mappé IPv4 : l'adresse source est normalisée, saisissez directement le préfixe IPv4. » |
+| `too-long` | « Préfixe limité à 64 caractères. » |
 | `duplicate` | « Ce préfixe est déjà dans la liste (ligne N). » |
 
-Avertissement non bloquant : longueur `0` : « Ce préfixe autorise toutes les adresses : ce filtre ne restreint rien. »
+Tous ces refus sont bloquants : le validateur de `src/middleware/ip-filter.ts` (`checkIpFilterEntry`) les rend en erreur et la génération est bloquée. Bornes de longueur : de 1 à 32 (IPv4) et de 1 à 128 (IPv6). Zéro est exclu parce qu'un `/0` ne contraint rien, c'est le filtre qui a l'air de restreindre et n'en fait rien. Pas d'avertissement non bloquant. Les messages ci-dessus reprennent ceux du client (`issueMessage` dans `src/ui/client/ip-filters.ts`), qui font foi.
 
-**Questions ouvertes pour le PO, qui conditionnent ces messages** : (a) une adresse nue sans `/n` est-elle refusée (`missing-length`) ou normalisée en `/32` ou `/128` ? Je spécifie le refus, l'ADR dit « préfixes CIDR uniquement ». (b) Les bits d'hôte non nuls (`203.0.113.7/24`) sont-ils refusés ou normalisés ? Si refusés, ajouter un code `host-bits` avec la forme corrigée dans le message.
+Décisions déjà tenues par le code, qui closent les deux questions que cette spec posait au PO : une adresse nue sans `/n` est refusée (`missing-length`), et les bits d'hôte non nuls (`203.0.113.7/24`) sont refusés avec la forme corrigée (`host-bits`).
 
 ### 7.2 Ligne vide à la génération
 

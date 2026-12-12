@@ -296,6 +296,11 @@ const GenerateBodySchema = z
       description: "Enable in-memory logs capture for this blob (optional)",
     }),
   })
+  // Strict a la racine et pas seulement sur les sous-schemas : une faute de frappe sur le nom
+  // d'un champ de restriction (« ipFilter » au singulier) rendait un 200 et un blob sans
+  // filtre, que son auteur croyait ferme. C'est le fail-open de §19.5 par la porte d'a cote,
+  // et le silence en est le defaut, pas la faute de frappe (AC-63.19).
+  .strict()
   .openapi("GenerateBody");
 
 const GenerateResponseSchema = z
@@ -443,6 +448,7 @@ const DecodeResponseSchema = z
 
 const ShareEncodeBodySchema = z
   .object({
+    name: z.string().optional().openapi({ example: "Production Scalingo" }),
     target: z.string().min(1).openapi({ example: "https://api.osc-fr1.scalingo.com" }),
     auth: ShareAuthSchema.openapi({ example: "scalingo-exchange" }),
     scopes: z
@@ -459,6 +465,11 @@ const ShareEncodeBodySchema = z
       })
       .optional(),
   })
+  // Le handler encode la sortie du schema : une cle strippee ici ne part pas dans le lien, et
+  // c'est pire que sur /api/generate. Le blob refuse au moins ce qu'il ne comprend pas, alors
+  // qu'un lien amputé est servi sans rien dire et n'est lu qu'une fois chez son destinataire,
+  // qui regenere un token plus large en croyant lire celui de l'auteur (AC-53.16, bloquant B2).
+  .strict()
   .openapi("ShareEncodeBody");
 
 const ShareEncodeResponseSchema = z
@@ -478,6 +489,7 @@ const ShareDecodeBodySchema = z
 
 const ShareDecodeResponseSchema = z
   .object({
+    name: z.string().optional(),
     target: z.string(),
     auth: ShareAuthSchema,
     scopes: z.array(z.unknown()),

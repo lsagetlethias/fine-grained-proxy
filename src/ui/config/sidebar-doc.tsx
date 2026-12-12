@@ -199,12 +199,20 @@ export function DocPanel() {
                   <code class="font-mono text-xs">ip_forbidden</code> (403)
                 </dt>
                 <dd>
-                  L'adresse d'o&ugrave; part la requ&ecirc;te n'est dans aucun pr&eacute;fixe de la
-                  section &laquo; Restreindre l'origine des appels &raquo;, ou l'instance n'a pas pu
-                  l'&eacute;tablir de fa&ccedil;on fiable. Le message donne l'adresse vue par le
-                  proxy, jamais la liste autoris&eacute;e : c'est cette adresse qu'il faut
-                  transmettre &agrave; l'auteur du blob. Une instance qui re&ccedil;oit des
-                  en-t&ecirc;tes de proxy sans d&eacute;clarer{" "}
+                  Deux refus derri&egrave;re le m&ecirc;me code, et deux choses diff&eacute;rentes
+                  &agrave; faire. Si le message dit{" "}
+                  <span class="italic">Request from &hellip; is not allowed</span>, l'origine est
+                  &eacute;tablie mais hors des pr&eacute;fixes de la section &laquo; Restreindre
+                  l'origine des appels &raquo; : le message donne l'adresse vue par le proxy, jamais
+                  la liste autoris&eacute;e, et c'est cette adresse qu'il faut transmettre &agrave;
+                  l'auteur du blob. Si le message dit{" "}
+                  <span class="italic">Request source address could not be established</span>, rien
+                  n'est &agrave; transmettre : l'instance ne sait pas qui appelle, et l'adresse
+                  qu'elle cite &eacute;ventuellement entre parenth&egrave;ses est celle du pair, qui
+                  derri&egrave;re un proxy est celle du proxy et non la v&ocirc;tre. La faire
+                  autoriser filtrerait la mauvaise adresse. C'est la configuration de l'instance
+                  qu'il faut corriger, aupr&egrave;s de son op&eacute;rateur : une instance qui
+                  re&ccedil;oit des en-t&ecirc;tes de proxy sans d&eacute;clarer{" "}
                   <code class="font-mono text-xs">FGP_TRUSTED_PROXY_HOPS</code> refuse tout blob
                   filtr&eacute;, quelle que soit la liste.
                 </dd>

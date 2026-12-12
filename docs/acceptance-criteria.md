@@ -5,7 +5,7 @@
 **Ref specs** : `docs/specs.md` v5.0
 **Ref review** : `docs/review/challenge-v4-byok-llms.md` (challenge v4), `docs/review/challenge-query-filters-v5.md` (challenge v5), `docs/review/ac-coverage-v5.md` (matrice)
 
-**Lot v6 (filtrage IP)** : les series **AC-60 a AC-68** ont ete redigees le 2026-12-09 contre `docs/adr/0012-filtrage-ip-du-blob.md` (normatif), `docs/specs.md` §20, `docs/limits.md` §13 et `docs/design/ip-filtering-ui.md`, **plus deux decisions du lead qui l'emportent sur ces documents** : pas de route `GET /api/client-ip`, et extension du controle a `/logs/stream` avec dispense par `logs.allowAnyOrigin`. Aucun de ces criteres n'est implemente en test a ce jour, `ipFilters` n'existant pas encore dans `src/`. Les criteres marques BLOQUANT, TROU ou ARBITRAGE attendent une decision et leur test n'est pas ecrit : voir `docs/review/challenge-ip-filtering-v6.md`.
+**Lot v6 (filtrage IP)** : les series **AC-60 a AC-68** ont ete redigees le 2026-12-09 contre `docs/adr/0012-filtrage-ip-du-blob.md` (normatif), `docs/specs.md` §20, `docs/limits.md` §13 et `docs/design/ip-filtering-ui.md`, **plus deux decisions du lead qui l'emportent sur ces documents** : pas de route `GET /api/client-ip`, et extension du controle a `/logs/stream` avec dispense par `logs.allowAnyOrigin`. Le lot est implemente : `ipFilters` existe dans `src/` et les tests portent les noms AC-60.x a AC-68.x. Les arbitrages sont rendus, leur statut est en fin de document et le detail d'origine dans `docs/review/challenge-ip-filtering-v6.md`.
 
 **Etat du registre** : les series AC-1 a AC-59 sont toutes redigees ici. Les series **AC-43 a AC-50** ont ete backfillees le 2026-09-04, le lot de securite (ADR-0009 et ADR-0010) ayant ete livre sans criteres ecrits. Elles sont reconstituees **depuis les ADR et `docs/specs.md` §18**, jamais depuis les tests : rediger d'apres l'implementation produit des criteres qui decrivent le code au lieu de le contraindre. Les ecarts entre ces criteres et les tests existants, dans les deux sens, sont dans `docs/review/ac-coverage-v5.md`. Les series **AC-58 et AC-59** ont ete redigees le 2026-09-14 depuis les tests `tests/testi/env-denied.test.ts`, `tests/testu/env-registry.test.ts`, `tests/testu/env-read.test.ts`, `tests/testi/egress-failure-classes.test.ts` et `tests/testi/openapi-internal-error.test.ts`, qui portaient deja les noms AC-58.x et AC-59.x sans qu'aucun critere ecrit n'existe encore ici. Contrairement a AC-43 a AC-50, elles decrivent un comportement deja verifie par un test, pas seulement l'implementation.
 
@@ -4227,7 +4227,7 @@ Ref : meme panne de production. Trois endroits captaient un `catch` nu autour d'
 
 Ref : `docs/adr/0012-filtrage-ip-du-blob.md` D4 et D6, `docs/specs.md` §20.3. Le durcissement porte sur une **seule** implementation, partagee par le filtre IP et par la capture des journaux. Les criteres ci-dessous sont ecrits sur le comportement observable (« une adresse est resolue » ou « aucune adresse n'est resolue ») et non sur la forme de retour de la fonction, qui change necessairement puisque l'ancienne signature `string` ne sait pas dire l'absence autrement que par la chaine vide, valeur qu'un en-tete present mais vide produit aussi.
 
-**Vocabulaire.** « Aucune adresse resolue » signifie : le filtre IP refuse la requete en `ip_forbidden` du second message (AC-65.3), et la capture des journaux emet une entree dont `ipPrefix` est la chaine vide (AC-61.2). Ce n'est pas une exception.
+**Vocabulaire.** « Aucune adresse resolue » signifie : le filtre IP refuse la requete en `ip_forbidden` du second message (AC-65.3), et la capture des journaux emet une entree sans champ `ipPrefix` (AC-61.2, AC-61.3). Ce n'est pas une exception.
 
 ### AC-60.1 Zero saut declare, aucun en-tete de provenance : l'adresse du pair fait foi
 
@@ -4363,11 +4363,11 @@ Ref : `docs/adr/0012-filtrage-ip-du-blob.md` D4 et D6, `docs/specs.md` §20.3. L
 
 Ref : ADR-0012 D6, qui assume le changement de comportement. Ces criteres fixent **ce que les journaux perdent** et verifient que la perte est propre. Ils sont des criteres de regression sur une feature livree, pas des criteres de feature neuve.
 
-### AC-61.1 Instance derriere un proxy non declare : `ipPrefix` devient vide
+### AC-61.1 Instance derriere un proxy non declare : `ipPrefix` est omis
 
 **Given** `FGP_LOGS_ENABLED=1`, `logs.enabled: true`, `FGP_TRUSTED_PROXY_HOPS` non positionnee, et une requete proxy portant `X-Forwarded-For: 203.0.113.7` depuis un pair `10.0.3.14`
 **When** l'entree network est emise
-**Then** `ipPrefix` vaut la chaine vide. Avant le durcissement il valait `10.0.3.0/24`, le /24 du routeur, identique pour tous les appelants. C'est la regression assumee : une IP absente vaut mieux qu'une IP fausse qui sera lue comme une preuve
+**Then** le champ `ipPrefix` est absent de l'entree. Avant le durcissement il valait `10.0.3.0/24`, le /24 du routeur, identique pour tous les appelants. C'est la regression assumee : une IP absente vaut mieux qu'une IP fausse qui sera lue comme une preuve
 
 ### AC-61.2 Une adresse non resolue ne fait pas perdre l'entree de journal
 
@@ -4391,17 +4391,17 @@ Ref : ADR-0012 D6, qui assume le changement de comportement. Ces criteres fixent
 **When** l'entree network est emise
 **Then** `ipPrefix` vaut `203.0.113.0/24`, identique a l'implementation livree. Le cas nominal derriere un proxy correctement declare ne regresse pas
 
-### AC-61.5 Sauts declares et liste trop courte : `ipPrefix` vide la ou il valait le /24 du pair
+### AC-61.5 Sauts declares et liste trop courte : `ipPrefix` omis la ou il valait le /24 du pair
 
 **Given** `FGP_TRUSTED_PROXY_HOPS=2` et `X-Forwarded-For: 203.0.113.42` depuis un pair `198.51.100.7`
 **When** l'entree network est emise
-**Then** `ipPrefix` vaut la chaine vide, et non `198.51.100.0/24`
+**Then** le champ `ipPrefix` est absent, et ne vaut pas `198.51.100.0/24`
 
-### AC-61.6 Sauts declares et `X-Real-IP` seul : `ipPrefix` vide
+### AC-61.6 Sauts declares et `X-Real-IP` seul : `ipPrefix` omis
 
 **Given** `FGP_TRUSTED_PROXY_HOPS=1`, aucun `X-Forwarded-For`, et `X-Real-IP: 203.0.113.42`
 **When** l'entree network est emise
-**Then** `ipPrefix` vaut la chaine vide, et non `203.0.113.0/24`. Les journaux cessent de consigner une adresse que l'appelant a pu ecrire
+**Then** le champ `ipPrefix` est absent, et ne vaut pas `203.0.113.0/24`. Les journaux cessent de consigner une adresse que l'appelant a pu ecrire
 
 ### AC-61.7 Zero saut et aucun en-tete : `ipPrefix` inchange
 
@@ -4417,7 +4417,7 @@ Ref : ADR-0012 D6, qui assume le changement de comportement. Ces criteres fixent
 
 ### AC-61.9 TROU DE DESIGN : l'interface `/logs` ne distingue pas une adresse absente d'une cellule vide
 
-**Given** une entree network dont `ipPrefix` est la chaine vide, affichee dans la page `/logs`
+**Given** une entree network sans champ `ipPrefix`, affichee dans la page `/logs`
 **When** l'operateur consulte la colonne d'adresse
 **Then** la cellule doit dire que l'adresse n'a pas pu etre etablie, pas rester vide. `src/ui/logs-client.ts` affecte aujourd'hui `entry.ipPrefix` directement au contenu textuel, donc le durcissement produit une colonne vide sans explication, sur le cas de deploiement le plus courant (instance derriere un routeur non declare). Le copy revient au PO et la forme au designer : aucun des deux n'a ete saisi de ce point, qui n'est ni dans l'ADR ni dans la spec de design
 
@@ -4461,7 +4461,7 @@ Le champ n'est **pas** une union fermee de codes : la liste des codes du proxy v
 
 **Ce critere fixe un choix, il ne decrit pas un defaut a corriger.** Le comportement sous-alerte : une configuration entierement cassee peut n'etre signalee qu'en info si une seule entree sans cause traine dans le tampon. L'alternative, exclure ces entrees du total, ferait mentir le titre de la variante « toutes les entrees », qui affirmerait couvrir un total dont on a retire des lignes. Entre sous-alerter et affirmer faux, le designer a choisi de sous-alerter, et quelqu'un corrigera ce comportement un jour en croyant reparer un defaut si ce critere n'existe pas.
 
-**Non testable automatiquement en l'etat**, et c'est a remonter : la decision vit dans `syncOriginBanner` de `src/ui/logs-client.ts`, qui interroge le DOM pour compter et pour decider. Le projet a deja le precedent de l'extraction en fonction pure, `build-scopes.ts` et `restore-filters.ts` portant une logique testable hors DOM pour exactement cette raison. Tant que la decision n'est pas extraite, ce critere est une recette manuelle, et une recette ne protege pas contre la correction bien intentionnee qu'il est cense empecher
+**Couvert automatiquement depuis l'extraction** : la decision vit dans `decideOriginBanner` de `src/ui/client/origin-banner.ts`, une fonction pure sans DOM que `tests/testu/ui/origin-banner.test.ts` couvre, le cas decrit ici compris. Le critere reclamait cette extraction en s'appuyant sur le precedent de `build-scopes.ts` et `restore-filters.ts`, qui portent une logique testable hors DOM pour exactement cette raison. Elle est faite, donc ce critere n'est plus une recette manuelle
 
 ### AC-61.16 La cellule d'origine dit l'absence au lieu de rester vide
 
@@ -5211,6 +5211,4 @@ Le `blobId` (SHA-256 tronque a 16 chars hex = 64 bits) ne permet pas de retrouve
 
 - **Blob v6 (AC-60 a AC-68)** : `ipFilters` est une allowlist de prefixes CIDR a la racine du blob, et la resolution de l'adresse source est durcie pour les deux usages, le filtre et les journaux. **La serie AC-61 est une serie de regression sur une feature livree** : la capture des journaux perd l'adresse la ou elle affichait un repli, et le test existant AC-45.10 doit etre reecrit, pas assoupli (AC-61.8). Le durcissement n'a d'effet d'autorisation que sur un blob qui porte une liste (AC-65.13) : un blob anterieur se comporte a l'identique (AC-64.9, AC-66.7).
 
-- **Trois bloquants et cinq points ouverts du lot v6** sont nommes dans les criteres eux-memes et detailles dans `docs/review/challenge-ip-filtering-v6.md`. Les bloquants sont AC-65.5 (le suffixe `(peer {ip})` divulgue une adresse d'infrastructure interne), AC-66.8 (`ip_forbidden` doit entrer dans l'enum OpenAPI de `/logs/stream`, que l'ADR ne traite pas parce qu'il ne raisonne que sur la route proxy) et AC-68.4 (la non-divulgation de la liste promise par l'ADR D7 est contredite par `/api/decode`, que §20.7 assume). Les points ouverts sont AC-60.17 (adresse avec port), AC-62.5 (zone IPv6 sur l'adresse source), AC-63.10 (doublon semantique), AC-65.14 (le refus d'origine n'apparait pas dans `/logs`) et AC-66.9 (ordre du controle sur le stream), plus deux trous de design, AC-61.9 et AC-67.10. **Ces criteres sont ecrits, leurs tests ne le sont pas** tant que l'arbitrage n'est pas rendu : un test ecrit contre un comportement non tranche fige le premier choix d'implementation.
-
-- **`docs/specs.md` §20.5 est faux depuis la decision du lead** : il ecrit que le controle « ne porte ni sur `/api/*` ni sur `/logs/stream` » et laisse le point « a trancher par le lead ». Le lead a tranche l'extension a `/logs/stream`. La phrase sur `/api/*` reste exacte. Le PO doit corriger §20.5 et documenter `logs.allowAnyOrigin` dans §14 et dans `/llms.txt`, le champ n'etant decrit nulle part aujourd'hui. Le contrat §4 de `docs/design/ip-filtering-ui.md` decrit une route `GET /api/client-ip` qui n'existera pas, ce qui invalide quatre des six etats de son §3.1.
+- **Arbitrages du lot v6 : tous rendus.** Les trois bloquants : AC-65.5 (le suffixe `(peer {ip})` n'est joint que si le pair est public), AC-66.8 (`ip_forbidden` est declare dans le schema d'erreur de `/logs/stream`, mais ce schema est dans le registre de `logsRoutes` et la route n'est pas publiee par `/api/openapi.json`, voir le test) et AC-68.4 (la liste n'est pas un secret, l'ADR ne pretend plus l'inverse). Les points ouverts : AC-60.17 (port accole ignore sur l'adresse source, refuse dans la liste), AC-62.5 (zone refusee des deux cotes), AC-63.10 (doublon detecte sur la forme canonique), AC-65.14 (le refus de la route proxy est journalise, celui de `/logs/stream` ne l'est pas) et AC-66.9 (controle apres `logs_not_enabled`, avant `logs_stream_conflict`). Les deux trous de design : AC-61.9 (la page `/logs` explique l'absence d'origine) et AC-67.10 (adresse rendue cote serveur, `docs/design/ip-filtering-ui.md` reconcilie).

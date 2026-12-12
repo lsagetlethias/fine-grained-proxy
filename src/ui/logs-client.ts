@@ -1,4 +1,9 @@
-import { decideOriginBanner } from "./client/origin-banner.ts";
+import {
+  decideOriginBanner,
+  NO_ORIGIN_ANNOUNCE,
+  originAnnounceOnEmit,
+  originAnnounceOnSync,
+} from "./client/origin-banner.ts";
 
 (function () {
   "use strict";
@@ -87,8 +92,7 @@ import { decideOriginBanner } from "./client/origin-banner.ts";
   let derivedKey: CryptoKey | null = null;
   let saltCache: string | null = null;
   let announcePending = 0;
-  let originAnnounced = false;
-  let originAnnouncePending = false;
+  let originAnnounce = NO_ORIGIN_ANNOUNCE;
   let announceTimer: number | undefined;
   let autoScroll = true;
   let detailedEnabledForBlob = false;
@@ -481,6 +485,7 @@ import { decideOriginBanner } from "./client/origin-banner.ts";
     if (decision.variant === "none") {
       originSome.hidden = true;
       originAll.hidden = true;
+      originAnnounce = originAnnounceOnSync(originAnnounce, "none");
       return;
     }
 
@@ -503,10 +508,7 @@ import { decideOriginBanner } from "./client/origin-banner.ts";
     // Une seule fois par connexion de flux, et par la file d'annonces existante : une
     // ecriture directe dans la region live serait recouverte par l'annonce de la requete qui
     // vient de l'emettre.
-    if (!originAnnounced) {
-      originAnnounced = true;
-      originAnnouncePending = true;
-    }
+    originAnnounce = originAnnounceOnSync(originAnnounce, decision.variant);
   }
 
   function setCount(root: HTMLElement, selector: string, value: number): void {
@@ -521,8 +523,7 @@ import { decideOriginBanner } from "./client/origin-banner.ts";
     networkEmpty.hidden = false;
     originSome.hidden = true;
     originAll.hidden = true;
-    originAnnounced = false;
-    originAnnouncePending = false;
+    originAnnounce = NO_ORIGIN_ANNOUNCE;
     detailedList.replaceChildren();
     detailedCount.textContent = "0";
   }
@@ -760,10 +761,10 @@ import { decideOriginBanner } from "./client/origin-banner.ts";
       const n = announcePending;
       announcePending = 0;
       announceTimer = undefined;
-      const origin = originAnnouncePending
+      const origin = originAnnounce.pending
         ? " Certaines entrées n'ont pas d'origine. Voir l'explication au-dessus de la liste."
         : "";
-      originAnnouncePending = false;
+      originAnnounce = originAnnounceOnEmit(originAnnounce);
       if (n === 1) announceEl.textContent = "Nouvelle requête." + origin;
       else if (n > 1) announceEl.textContent = n + " nouvelles requêtes." + origin;
       else if (origin !== "") announceEl.textContent = origin.trim();

@@ -120,7 +120,15 @@ constraint. Rules:
   too short header is refused.
 - The check runs after the TTL check and before the request body is read. The
   \`403 ip_forbidden\` message states the address the proxy saw, never the list.
-  A caller behind a NAT must hand that address to the blob author.
+  Two refusals share the code, and they call for different things.
+  \`Request from <ip> is not allowed\` means the origin was established and falls
+  outside the list: that address is the one to hand to the blob author, a caller
+  behind a NAT included. \`Request source address could not be established\`
+  means the instance does not know who is calling, and the address it may append
+  as \`(peer <ip>)\` is the peer, which behind a proxy is the proxy and not the
+  caller. Handing it over would get the wrong address allowed. Nothing is to be
+  handed over in that case: the instance operator has to fix
+  \`FGP_TRUSTED_PROXY_HOPS\` before any list can be honoured.
 - The same check guards the log stream \`/logs/stream\` with the same address
   resolution. A blob can opt out for the stream only, with
   setting \`allowAnyOrigin: true\` in its \`logs\` object: any origin holding the

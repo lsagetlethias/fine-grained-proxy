@@ -44,7 +44,9 @@ function readCurrentConfig(
     ? { method: testMethod ?? "GET", path: testPath, body: testBody || undefined }
     : undefined;
 
-  const ipEntries = ipFilters.readEntries();
+  // Le brouillon et non la liste utilisable : une ligne vide ou blanche refuse la generation
+  // ici, elle doit la refuser aussi chez le destinataire du lien.
+  const ipEntries = ipFilters.readDraftEntries();
   return {
     name,
     target,
@@ -71,7 +73,11 @@ function updateTitle(name?: string): void {
   document.title = name ? `${name} : ${DEFAULT_TITLE}` : DEFAULT_TITLE;
 }
 
-function applyConfig(config: PublicConfig, authDeps: AuthModeDeps, ipFilters: IpFiltersApi): void {
+function applyConfig(
+  config: PublicConfig,
+  authDeps: AuthModeDeps,
+  ipFilters: IpFiltersApi,
+): string | null {
   const nameInput = document.getElementById("config-name") as HTMLInputElement | null;
   if (nameInput && config.name) nameInput.value = config.name;
   updateTitle(config.name);
@@ -80,7 +86,7 @@ function applyConfig(config: PublicConfig, authDeps: AuthModeDeps, ipFilters: Ip
   if (targetInput) targetInput.value = config.target;
 
   applyAuthToForm(config.auth, authDeps, true);
-  ipFilters.setEntries(config.ipFilters ?? []);
+  const ipRefusal = ipFilters.setEntries(config.ipFilters ?? []);
 
   const scopesTextarea = document.getElementById("scopes") as HTMLTextAreaElement | null;
   if (scopesTextarea) {
@@ -116,6 +122,8 @@ function applyConfig(config: PublicConfig, authDeps: AuthModeDeps, ipFilters: Ip
     if (testPath) testPath.value = config.test.path;
     if (testBody && config.test.body) testBody.value = config.test.body;
   }
+
+  return ipRefusal;
 }
 
 async function updateShareUrl(
@@ -150,7 +158,8 @@ export function setupShareConfig(
   if (encoded) {
     initializing = true;
     decodePublicConfig(encoded).then((config) => {
-      applyConfig(config, authDeps, ipFilters);
+      const ipRefusal = applyConfig(config, authDeps, ipFilters);
+      if (ipRefusal !== null) showError("Configuration partagée : " + ipRefusal);
       const report = restoreScopeFilters(config.scopes, filtersData);
       // Un filtre que le formulaire ne sait pas reafficher ne doit pas disparaitre en
       // silence : regenerer depuis cet ecran produirait un token plus large que celui qui
@@ -227,4 +236,8 @@ export function setupShareConfig(
     ipList.addEventListener("input", scheduleUpdate);
     ipList.addEventListener("change", scheduleUpdate);
   }
+  // Les evenements de saisie ne couvrent que la frappe : l'ajout et la suppression par
+  // bouton ecrivent la valeur par script, sans les emettre. Sans cet abonnement le lien
+  // ignore la restriction affichee, et son destinataire genere un token plus large.
+  ipFilters.onChange(scheduleUpdate);
 }

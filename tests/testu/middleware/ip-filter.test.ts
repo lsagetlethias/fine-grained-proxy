@@ -15,6 +15,7 @@ import {
   singlePrefix,
   validateIpFilters,
 } from "../../../src/middleware/ip-filter.ts";
+import { resolveClientIp } from "../../../src/net/client-ip.ts";
 
 // Series AC-62 (formes d'adresses et comparaison) et AC-63 (validation de la liste).
 // La comparaison porte sur les bits de l'adresse, jamais sur sa forme textuelle.
@@ -345,24 +346,52 @@ test("AC-65.4: le message ne porte jamais le contenu de la liste", () => {
   assertEquals(ipAccessDenial(filters, source("203.0.113.7")), wide);
 });
 
-test("AC-65.5: un pair non public n'est jamais joint au message", () => {
-  for (const peer of [
-    "10.0.3.14",
-    "192.168.1.4",
-    "172.16.0.9",
-    "127.0.0.1",
-    "::1",
-    "169.254.1.1",
-  ]) {
-    const resolution: ClientIpResolution = {
-      kind: "unresolved",
-      reason: "untrusted_provenance",
-      publicPeer: peer,
-    };
-    // Le type ne porte un publicPeer que lorsque la resolution l'a declare public : ce cas
-    // verifie le contrat du message, la construction du champ etant couverte en AC-45.16.
-    assertStringIncludes(ipAccessDenial(["203.0.113.0/24"], resolution) ?? "", "(peer");
+// La resolution est construite par resolveClientIp et non fabriquee a la main : un test qui
+// ecrit lui-meme le publicPeer ne peut pas voir une resolution qui le calcule mal.
+function unresolvedFrom(peer: string): ClientIpResolution {
+  delete process.env.FGP_TRUSTED_PROXY_HOPS;
+  const headers = {
+    get: (name: string) => (name.toLowerCase() === "x-forwarded-for" ? "203.0.113.7" : null),
+  };
+  return resolveClientIp(headers, peer);
+}
+
+function withAllowPrivate<T>(on: boolean, body: () => T): T {
+  const previous = process.env.FGP_EGRESS_ALLOW_PRIVATE;
+  if (on) process.env.FGP_EGRESS_ALLOW_PRIVATE = "1";
+  else delete process.env.FGP_EGRESS_ALLOW_PRIVATE;
+  try {
+    return body();
+  } finally {
+    if (previous === undefined) delete process.env.FGP_EGRESS_ALLOW_PRIVATE;
+    else process.env.FGP_EGRESS_ALLOW_PRIVATE = previous;
   }
+}
+
+test("AC-65.5: un pair non public n'est jamais joint au message", () => {
+  for (const allowPrivate of [false, true]) {
+    withAllowPrivate(allowPrivate, () => {
+      for (const peer of [
+        "10.0.3.14",
+        "192.168.1.4",
+        "172.16.0.9",
+        "127.0.0.1",
+        "::1",
+        "169.254.1.1",
+      ]) {
+        const denial = ipAccessDenial(["203.0.113.0/24"], unresolvedFrom(peer)) ?? "";
+        const label = `${peer} (FGP_EGRESS_ALLOW_PRIVATE=${allowPrivate})`;
+        assertEquals(denial, "Request source address could not be established", label);
+        assertEquals(denial.includes(peer), false, label);
+        assertEquals(denial.includes("(peer"), false, label);
+      }
+    });
+  }
+});
+
+test("AC-65.5 bis: un pair public est joint en suffixe", () => {
+  const denial = ipAccessDenial(["203.0.113.0/24"], unresolvedFrom("198.51.100.7"));
+  assertEquals(denial, "Request source address could not be established (peer 198.51.100.7)");
 });
 
 test("AC-65.3: le message de l'origine non etablie ne nomme pas de liste ni de cause interne", () => {

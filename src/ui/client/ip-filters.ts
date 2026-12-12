@@ -1,6 +1,7 @@
 import {
   canonicalIpFilter,
   checkIpFilterEntry,
+  checkIpFilterListShape,
   type IpFilterIssue,
   MAX_IP_FILTERS,
 } from "../../middleware/ip-filter.ts";
@@ -32,13 +33,37 @@ function issueMessage(issue: IpFilterIssue): string {
   }
 }
 
+// La liste restauree vient du parametre de partage ou de l'import, donc d'une source que le
+// formulaire n'a pas ecrite. Chaque ligne ajoutee relit toutes les autres, le cout est donc
+// quadratique et doit etre borne avant d'etre paye (ADR-0010). Refus et non troncature : une
+// liste tronquee s'afficherait plus large que celle qui a ete partagee, et le porteur du lien
+// regenererait un token qui n'est pas celui qu'il croit lire.
+function listRefusal(entries: unknown): string | null {
+  const issue = checkIpFilterListShape(entries);
+  if (issue === null) return null;
+  const detail = issue.code === "too-many"
+    ? `${issue.count} préfixes pour un maximum de ${MAX_IP_FILTERS}`
+    : "la liste n'est pas un tableau de préfixes";
+  return `liste d'origines non restaurée (${detail}). Le formulaire ne porte aucune ` +
+    "restriction d'origine, regénérer depuis cet écran produirait un token ouvert à toute adresse.";
+}
+
 export interface IpFiltersApi {
+  // Les lignes utilisables seules, pour la generation : une ligne vide n'est pas un prefixe.
   readEntries(): string[];
-  setEntries(entries: string[]): void;
+  // Toutes les lignes affichees, vides comprises, pour le partage. Le lien doit reproduire
+  // l'etat du formulaire et pas seulement sa partie valide : une ligne vide fait echouer la
+  // generation ici, et la laisser tomber en route ferait de cette erreur visible un blob sans
+  // restriction chez le destinataire, qui n'aurait rien a corriger puisqu'il ne verrait rien.
+  readDraftEntries(): string[];
+  // null quand la liste a ete restauree, sinon le message du refus, a afficher par
+  // l'appelant : lui seul sait de quelle source venait la liste.
+  setEntries(entries: unknown): string | null;
   validate(): boolean;
   reset(): void;
   degraded: boolean;
   onCountChange(listener: (count: number) => void): void;
+  onChange(listener: () => void): void;
 }
 
 export function setupIpFilters(): IpFiltersApi {
@@ -73,6 +98,7 @@ export function setupIpFilters(): IpFiltersApi {
   let lastStatus = "";
   let degradedAnnounced = false;
   const countListeners: ((count: number) => void)[] = [];
+  const changeListeners: (() => void)[] = [];
 
   function rows(): HTMLElement[] {
     return Array.from(list.querySelectorAll<HTMLElement>("[data-ip-row]"));
@@ -165,6 +191,10 @@ export function setupIpFilters(): IpFiltersApi {
     activeNote.hidden = all.length === 0;
     syncAddButtons();
     syncSeverity();
+    // Seul point de passage de toute mutation de la liste, ajout et suppression par bouton
+    // compris. Ces deux-la ecrivent la valeur d'un champ par script et n'emettent donc ni
+    // « input » ni « change » : un observateur d'evenements de saisie les rate.
+    for (const listener of changeListeners) listener();
   }
 
   function clearRowMessage(row: HTMLElement): void {
@@ -341,19 +371,34 @@ export function setupIpFilters(): IpFiltersApi {
       countListeners.push(listener);
       listener(filled().length);
     },
+    onChange(listener: () => void): void {
+      changeListeners.push(listener);
+    },
     readEntries(): string[] {
       return rows()
         .map((row) => input(row).value.trim())
         .filter((value) => value.length > 0);
     },
-    setEntries(entries: string[]): void {
+    readDraftEntries(): string[] {
+      return rows().map((row) => input(row).value.trim());
+    },
+    setEntries(entries: unknown): string | null {
+      const refusal = listRefusal(entries);
+      // Vider dans les deux cas : refuser en laissant les lignes precedentes melangerait deux
+      // configurations, et la liste affichee ne serait alors celle d'aucune des deux.
+      for (const row of rows()) row.remove();
+      if (refusal !== null) {
+        renumber();
+        return refusal;
+      }
+      const list = entries as unknown[];
       // Ouvrir avant d'ajouter : la region de statut vit dans le <details>, et le contenu
       // d'un <details> ferme n'est pas dans l'arbre d'accessibilite. L'annonce de passage en
       // etat degrade, emise pendant l'ajout, serait perdue sans etre rejouee ensuite.
-      if (entries.length > 0) details.open = true;
-      for (const row of rows()) row.remove();
-      for (const entry of entries) addRow(entry, false);
+      if (list.length > 0) details.open = true;
+      for (const entry of list) addRow(typeof entry === "string" ? entry : String(entry), false);
       renumber();
+      return null;
     },
     validate: validateAll,
     reset(): void {

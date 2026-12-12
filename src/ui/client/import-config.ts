@@ -67,12 +67,12 @@ function applyDecodedConfig(
   authDeps: AuthModeDeps,
   filtersData: ScopeFiltersData,
   ipFilters: IpFiltersApi,
-): void {
+): string | null {
   const targetInput = document.getElementById("target") as HTMLInputElement | null;
   if (targetInput) targetInput.value = data.target;
 
   applyAuthToForm(toFormAuth(data.auth), authDeps, true);
-  ipFilters.setEntries(data.ipFilters ?? []);
+  const ipRefusal = ipFilters.setEntries(data.ipFilters ?? []);
 
   const scopesTextarea = document.getElementById("scopes") as HTMLTextAreaElement | null;
   if (scopesTextarea) {
@@ -106,6 +106,8 @@ function applyDecodedConfig(
       if (customInput) customInput.value = ttlValue;
     }
   }
+
+  return ipRefusal;
 }
 
 export function setupImportConfig(
@@ -163,7 +165,14 @@ export function setupImportConfig(
         return;
       }
 
-      applyDecodedConfig(data, authDeps, filtersData, ipFilters);
+      const ipRefusal = applyDecodedConfig(data, authDeps, filtersData, ipFilters);
+      // Hors d'atteinte par le serveur, qui refuse deja la liste au dechiffrement : reste
+      // qu'un import a moitie applique ne doit jamais passer sous un bandeau vert.
+      if (ipRefusal !== null) {
+        importStatus.textContent = "Import partiel, " + ipRefusal;
+        importStatus.className = "text-sm font-medium text-red-600 dark:text-red-400";
+        return;
+      }
 
       const usesHeaders = typeof data.auth !== "string" && data.auth.type === "headers";
       importStatus.textContent = usesHeaders

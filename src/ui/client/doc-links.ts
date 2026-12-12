@@ -47,6 +47,11 @@ export function setupDocLinks(): void {
     const target = document.getElementById(origin.dataset.gotoDoc ?? "");
     if (!target) return;
 
+    // Un renvoi porte par un <a href="#...">, pose la pour que le fragment reste la cible du
+    // repli sans script : la navigation par defaut suivrait son propre ancrage apres ce
+    // gestionnaire, et c'est elle qui fixerait la position finale.
+    if (origin instanceof HTMLAnchorElement) event.preventDefault();
+
     // Ordre contraignant : activate() dans tabs.ts finit par focus() sur l'onglet.
     // Deplacer le focus avant la bascule le ferait atterrir sur le bouton d'onglet.
     const panel = panelOf(target);

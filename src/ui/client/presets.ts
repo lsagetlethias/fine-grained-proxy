@@ -5,6 +5,7 @@ import type { AppsPermissionsState } from "./types.ts";
 import { syncAuthModeVisibility } from "./auth-mode.ts";
 import type { AuthModeDeps } from "./auth-mode.ts";
 import type { ByokApi } from "./byok.ts";
+import type { IpFiltersApi } from "./ip-filters.ts";
 
 export function setupPresets(
   els: Elements,
@@ -13,6 +14,7 @@ export function setupPresets(
   updateVisibility: () => void,
   authDeps: AuthModeDeps,
   byok: ByokApi,
+  ipFilters: IpFiltersApi,
 ): void {
   const btnPresetScalingo = assertElement("btn-preset-scalingo", HTMLButtonElement);
   btnPresetScalingo.addEventListener("click", function () {
@@ -53,6 +55,9 @@ export function setupPresets(
     authDeps.headers.reset();
     authDeps.addons.reset();
     byok.reset();
+    // Une restriction d'origine laissee en place sur un formulaire que l'utilisateur croit
+    // remis a zero reapparait dans le blob suivant : la generation relit la liste affichee.
+    ipFilters.reset();
     syncAuthModeVisibility();
 
     const keys = Object.keys(appsPerms);

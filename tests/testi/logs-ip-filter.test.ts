@@ -43,7 +43,12 @@ function setEnv(): void {
   process.env.FGP_TRUSTED_PROXY_HOPS = "1";
 }
 
+// body.cancel() ne propage aucun abandon a la requete : sans signal, chaque flux garde son
+// abonnement et son intervalle jusqu'au ping suivant, 15 s plus tard.
+const openControllers: AbortController[] = [];
+
 function clearEnv(): void {
+  for (const controller of openControllers.splice(0)) controller.abort();
   delete process.env.FGP_SALT;
   delete process.env.FGP_EGRESS_ALLOW_PRIVATE;
   delete process.env.FGP_LOGS_ENABLED;
@@ -55,7 +60,12 @@ function streamHeaders(blob: string, from: string): Record<string, string> {
 }
 
 async function openStream(blob: string, from: string): Promise<Response> {
-  return await app.request("/logs/stream", { headers: streamHeaders(blob, from) });
+  const controller = new AbortController();
+  openControllers.push(controller);
+  return await app.request("/logs/stream", {
+    headers: streamHeaders(blob, from),
+    signal: controller.signal,
+  });
 }
 
 // Un flux ouvert ne se termine jamais : on verifie l'en-tete puis on abandonne la lecture.

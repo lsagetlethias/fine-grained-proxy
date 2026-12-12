@@ -229,8 +229,10 @@ test("POST /api/generate with ttl 0 is valid (no expiration)", async () => {
   teardown();
 });
 
-test("POST /api/generate with extra fields in body is valid (Zod strips them)", async () => {
+test("AC-63.19: POST /api/generate with an unknown field in body is refused with 400 invalid_body", async () => {
   setup();
+  // Le stripping ne protege pas, il masque : un champ mal orthographie serait jete et le blob
+  // partirait sans la restriction que son auteur croit avoir posee.
 
   const res = await app.request("/api/generate", {
     method: "POST",
@@ -241,13 +243,14 @@ test("POST /api/generate with extra fields in body is valid (Zod strips them)", 
       auth: "bearer",
       scopes: ["*:*"],
       ttl: 3600,
-      extra_field: "should_be_ignored",
+      extra_field: "must_be_refused",
     }),
   });
   const body = await res.json();
 
-  assertEquals(res.status, 200);
-  assertEquals(typeof body.url, "string");
+  assertEquals(res.status, 400);
+  assertEquals(body.error, "invalid_body");
+  assertEquals(res.headers.get("X-FGP-Source"), "proxy");
 
   teardown();
 });

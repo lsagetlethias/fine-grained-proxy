@@ -380,7 +380,7 @@
   - `src/routes/llms.ts` : section filtrage IP et code `ip_forbidden` (texte uniquement)
 - **Décisions** (design arrêté par le lead avec l'utilisateur) :
   - `ipFilters` à la racine du blob, allowlist CIDR v4 et v6, plancher v6, absent ou vide égale aucune contrainte
-  - L'adresse source se décide sur la configuration de l'instance : hops à 0 sans en-tête de provenance, le pair ; hops à 0 avec en-tête, refus ; hops au-dessus de 0, n-ième de `X-Forwarded-For` en partant de la droite
+  - L'adresse source se décide sur la configuration de l'instance : hops à 0 sans `X-Forwarded-For` ni `X-Real-IP`, le pair ; hops à 0 avec l'un des deux, origine non résolue, qui ne franchit aucun filtre et ne refuse que si le blob porte des `ipFilters` ; hops au-dessus de 0, n-ième de `X-Forwarded-For` en partant de la droite
   - Refus dans le doute, au prix d'un déni de service possible sur une instance mal configurée, assumé
   - Contrôle après le TTL, avant la validation d'auth et la lecture du corps
 - **Arbitrages du lead intégrés** : résolution stricte unique pour le filtre et les journaux (les journaux perdent leur repli, **Breaking** au changelog), contrôle étendu à `/logs/stream` avec dispense `logs.allowAnyOrigin` (ADR-0012 D10), code `invalid_ip_filter`, adresse du visiteur rendue côté serveur sans route `/api`, pas de redaction d'`ipFilters`

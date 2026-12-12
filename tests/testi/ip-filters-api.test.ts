@@ -255,10 +255,15 @@ test("AC-68.11: le plafond du blob tient compte de la liste dans son diagnostic"
       { length: MAX_IP_FILTERS },
       (_, i) => `2001:0db8:${i.toString(16).padStart(4, "0")}:0000::/64`,
     );
-    const scopes = Array.from({ length: 40 }, (_, i) => `GET:/v1/a-very-long-path-${i}/*`);
-    const res = await generate({ ipFilters: filters, scopes, token: "t".repeat(2000) });
-    if (res.status === 200) return; // Le plafond n'est pas atteint : rien a diagnostiquer.
-    assertEquals(res.status, 414);
+    // Le JSON est gzippe avant la mesure : des scopes repetitifs tombent sous le plafond.
+    // Les UUID ne se compressent pas, le depassement est donc reel.
+    const scopes = Array.from(
+      { length: 300 },
+      (_, i) =>
+        `GET:/v1/apps/${crypto.randomUUID()}-${crypto.randomUUID()}-${i}/containers/${crypto.randomUUID()}/restart`,
+    );
+    const res = await generate({ ipFilters: filters, scopes });
+    assertEquals(res.status, 400);
     const body = await res.json();
     assertEquals(body.error, "blob_too_large");
     assertStringIncludes(body.message.toLowerCase(), "ip");
@@ -286,26 +291,24 @@ test("AC-63.18: un tableau vide est omis a la serialisation", async () => {
   }
 });
 
-test("AC-63.19 TRANCHE : une cle mal orthographiee passe en silence", async () => {
+test("AC-63.19: une cle mal orthographiee est refusee, jamais ignoree", async () => {
   setEnv();
   try {
-    // Mon critere affirmait que le schema refuse une cle inconnue. Il ne le fait pas, et
-    // aucune route du projet ne le fait : Zod ignore les cles non declarees. Le critere
-    // etait donc faux, pas le code.
-    //
-    // La consequence vaut d'etre connue : une faute de frappe sur le nom du champ produit un
-    // blob SANS filtre, en 200, que son auteur croit filtre. Le durcissement ne peut pas
-    // etre local a ipFilters sans creer une incoherence entre les routes, donc il sort de
-    // cet axe. Ce test fixe le comportement constate pour qu'il ne change pas par accident.
-    const res = await generate({ ipFilterz: ["203.0.113.0/24"] });
-    assertEquals(res.status, 200);
-    const body = await res.json();
-    const config = (await decryptBlob(body.blob, body.key, SALT)) as unknown as Record<
-      string,
-      unknown
-    >;
-    assertEquals("ipFilters" in config, false);
-    assertEquals(config.v, 2);
+    // Une faute de frappe sur le nom du champ produirait un blob sans filtre, en 200, que son
+    // auteur croit filtre. Le silence est le defaut : la requete est refusee en 400.
+    for (const typo of ["ipFilterz", "ipFilter", "ipfilters"]) {
+      const res = await generate({ [typo]: ["203.0.113.0/24"] });
+      assertEquals(res.status, 400, typo);
+      const body = await res.json();
+      assertEquals(typeof body.error, "string", typo);
+    }
+
+    const ok = await generate({ ipFilters: ["203.0.113.0/24"] });
+    assertEquals(ok.status, 200);
+    const body = await ok.json();
+    const config = await decryptBlob(body.blob, body.key, SALT);
+    assertEquals(config.v, 6);
+    assertEquals(config.ipFilters, ["203.0.113.0/24"]);
   } finally {
     clearEnv();
   }
