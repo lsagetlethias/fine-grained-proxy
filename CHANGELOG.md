@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.0.0...v1.1.0) (2026-12-12)
+
+
+### Features
+
+* filtrage IP du blob ([d60b431](https://github.com/lsagetlethias/fine-grained-proxy/commit/d60b431ca630464db979ddd0e296859bd32208d2))
+
+
+### Bug Fixes
+
+* **proxy:** applique les body filters aux requetes DELETE ([2f35ee3](https://github.com/lsagetlethias/fine-grained-proxy/commit/2f35ee386aa1b16113cdc479ac88643fc99ab7b7))
+* reinitialiser laissait les journaux ouverts a toute origine ([d0bb26c](https://github.com/lsagetlethias/fine-grained-proxy/commit/d0bb26c856fa3cf2e68f7c648e2ac112c0cf4445))
+* un champ inconnu fabriquait un blob sans le filtre demande ([b77ff82](https://github.com/lsagetlethias/fine-grained-proxy/commit/b77ff822d352b2c4cec0bb804b9fba77da1239f7))
+
 ## [1.0.0](https://github.com/lsagetlethias/fine-grained-proxy/releases/tag/v1.0.0) (2026-12-01)
 
 Première version publiée. FGP place des tokens fine-grained devant n'importe quelle API HTTP, sans aucune base de données. La configuration complète voyage chiffrée dans un blob, déchiffrable uniquement avec une clé client et le salt du serveur. Les blobs v2 à v5 générés avant cette version restent valides.
