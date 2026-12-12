@@ -9,6 +9,12 @@ import type { ScopeFiltersData } from "./types.ts";
 import { applyAuthToForm, buildShareAuth } from "./auth-mode.ts";
 import type { AuthModeDeps } from "./auth-mode.ts";
 import type { IpFiltersApi } from "./ip-filters.ts";
+import {
+  SHARE_INIT_IDLE,
+  shareInitBegin,
+  shareInitDefer,
+  shareInitEnd,
+} from "./share-init.ts";
 
 function readCurrentConfig(
   filtersData: ScopeFiltersData,
@@ -151,12 +157,12 @@ export function setupShareConfig(
   ipFilters: IpFiltersApi,
   showError: (msg: string) => void,
 ): void {
-  let initializing = false;
+  let init = SHARE_INIT_IDLE;
 
   const params = new URLSearchParams(window.location.search);
   const encoded = params.get("c");
   if (encoded) {
-    initializing = true;
+    init = shareInitBegin();
     decodePublicConfig(encoded).then((config) => {
       const ipRefusal = applyConfig(config, authDeps, ipFilters);
       if (ipRefusal !== null) showError("Configuration partagée : " + ipRefusal);
@@ -179,15 +185,24 @@ export function setupShareConfig(
         const details = document.querySelector("details:has(#test-scope-results)") as HTMLDetailsElement | null;
         if (details) details.open = true;
       }
-      setTimeout(() => { initializing = false; }, 600);
+      setTimeout(() => {
+        const ended = shareInitEnd(init);
+        init = ended.state;
+        // Depuis l'etat final du formulaire : chaque mise a jour de la fenetre a ete ecartee
+        // par la garde, et lever la garde ne la reprogramme pas toute seule.
+        if (ended.replay) scheduleUpdate();
+      }, 600);
     }).catch(() => {
-      initializing = false;
+      init = shareInitEnd(init).state;
     });
   }
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleUpdate(): void {
-    if (initializing) return;
+    if (init.initializing) {
+      init = shareInitDefer(init);
+      return;
+    }
     if (debounceTimer !== null) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       updateShareUrl(filtersData, authDeps, ipFilters);

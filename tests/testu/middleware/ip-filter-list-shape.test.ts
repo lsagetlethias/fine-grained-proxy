@@ -8,6 +8,8 @@ import { assertEquals } from "../../_assert.ts";
 import {
   checkIpFilterList,
   checkIpFilterListShape,
+  ipFilterListIssueMessage,
+  isValidIpFilters,
   MAX_IP_FILTERS,
 } from "../../../src/middleware/ip-filter.ts";
 
@@ -38,8 +40,41 @@ test("ce qui n'est pas un tableau est refuse avant tout parcours", () => {
 // pour porter son message de ligne, ce qu'un refus de liste entiere empecherait.
 test("la forme ignore le dialecte des entrees", () => {
   assertEquals(checkIpFilterListShape(["pas un prefixe"]), null);
-  assertEquals(checkIpFilterListShape([42, null]), null);
   assertEquals(checkIpFilterListShape(["1.1.1.1/32", "1.1.1.1/32"]), null);
+});
+
+// Une entree qui n'est pas du texte n'a pas d'ecriture a afficher : la liste entiere est
+// refusee, la ou une chaine invalide reste affichable. Le verdict porte sur le type et jamais
+// sur la valeur, dont la conversion est ecrite par la source.
+test("une entree qui n'est pas du texte est refusee par la forme", () => {
+  assertEquals(checkIpFilterListShape([42, null]), {
+    code: "not-text",
+    index: 0,
+    valueType: "number",
+  });
+  assertEquals(checkIpFilterListShape(["203.0.113.0/24", null]), {
+    code: "not-text",
+    index: 1,
+    valueType: "object",
+  });
+});
+
+// La regression exacte : « String(entry) » sur cette liste levait une TypeError. Dans le
+// formulaire la restauration s'arretait apres target et auth, sous un ecran a moitie rempli
+// et sans message. Au dechiffrement elle traversait isValidIpFilters.
+test("un toString hostile ne leve plus, il refuse", () => {
+  const forged = [JSON.parse('{"toString": null}')];
+  assertEquals(checkIpFilterListShape(forged), {
+    code: "not-text",
+    index: 0,
+    valueType: "object",
+  });
+  assertEquals(isValidIpFilters(forged), false);
+  assertEquals(checkIpFilterList(forged), { code: "not-text", index: 0, valueType: "object" });
+  assertEquals(
+    ipFilterListIssueMessage({ code: "not-text", index: 0, valueType: "object" }),
+    "IP filter at position 1 is not a string, got object",
+  );
 });
 
 // La validation complete garde le meme verdict sur la forme : les deux controles doivent

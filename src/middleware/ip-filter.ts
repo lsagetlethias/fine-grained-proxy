@@ -66,6 +66,9 @@ export type IpFilterIssue =
 export type IpFilterListIssue =
   | { code: "not-a-list" }
   | { code: "too-many"; count: number }
+  // Le type de la valeur, jamais la valeur : la convertir pour l'afficher appelle son
+  // « toString », et une liste forgee en porte un qui n'en est pas un.
+  | { code: "not-text"; index: number; valueType: string }
   | { code: "entry"; index: number; entry: string; issue: IpFilterIssue }
   | { code: "duplicate"; index: number; entry: string; first: number };
 
@@ -323,24 +326,30 @@ export function canonicalIpFilter(entry: string): string | null {
 // proportionnel au nombre d'entrees le borne avec ceci avant de le payer (ADR-0010), et
 // garde la validation entree par entree pour apres : une entree hors dialecte doit rester
 // affichable pour porter son message, une liste hors plafond non.
+//
+// Une entree qui n'est pas du texte releve de la forme et non du dialecte : elle n'a pas
+// d'ecriture a afficher, et aller en chercher une revient a appeler une conversion que la
+// source controle. Apres le plafond, donc borne.
 export function checkIpFilterListShape(raw: unknown): IpFilterListIssue | null {
   if (!Array.isArray(raw)) return { code: "not-a-list" };
   if (raw.length > MAX_IP_FILTERS) return { code: "too-many", count: raw.length };
+  for (let i = 0; i < raw.length; i++) {
+    const value: unknown = raw[i];
+    if (typeof value !== "string") {
+      return { code: "not-text", index: i, valueType: typeof value };
+    }
+  }
   return null;
 }
 
 export function checkIpFilterList(raw: unknown): IpFilterListIssue | null {
   const shape = checkIpFilterListShape(raw);
   if (shape) return shape;
-  const list = raw as unknown[];
+  const list = raw as string[];
 
   const seen = new Map<string, number>();
   for (let i = 0; i < list.length; i++) {
-    const value: unknown = list[i];
-    if (typeof value !== "string") {
-      return { code: "entry", index: i, entry: String(value), issue: { code: "invalid-address" } };
-    }
-    const entry = value.trim();
+    const entry = list[i].trim();
     const parsed = parsePrefix(entry);
     if (isIssue(parsed)) {
       return { code: "entry", index: i, entry, issue: parsed };
@@ -395,6 +404,8 @@ export function ipFilterListIssueMessage(issue: IpFilterListIssue): string {
       return "ipFilters must be an array of CIDR prefixes";
     case "too-many":
       return `Maximum ${MAX_IP_FILTERS} IP filters, got ${issue.count}`;
+    case "not-text":
+      return `IP filter at position ${issue.index + 1} is not a string, got ${issue.valueType}`;
     case "entry":
       return issueMessage(issue.entry, issue.issue);
     case "duplicate":

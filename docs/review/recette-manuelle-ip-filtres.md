@@ -2,7 +2,7 @@
 
 **Auteur** : testeur / QA
 **Ref AC** : serie AC-63 a AC-68 de `docs/acceptance-criteria.md`
-**Duree totale** : environ 12 minutes, sequences A, B et C.
+**Duree totale** : environ 20 minutes, sequences A, B et C.
 
 ## A quoi sert ce document
 
@@ -15,8 +15,10 @@ Defaut que la sequence A garde : l'utilisateur voyait ses filtres a l'ecran et c
 ## Prerequis
 
 ```
-FGP_SALT=test pnpm run dev
+FGP_SALT=test FGP_LOGS_ENABLED=1 pnpm run dev
 ```
+
+Sans `FGP_LOGS_ENABLED=1`, `/logs/health` annonce les journaux desactives et les deux cases de l'onglet Logs sont inactives : la sequence C ne peut pas commencer.
 
 Ouvrir `http://localhost:8000/` dans un navigateur, console ouverte. Le lien de partage est le parametre `c` de l'URL de la page, mis a jour par `history.replaceState` : le lire dans la barre d'adresse, ou taper `new URL(location.href).searchParams.get("c")` dans la console pour comparer deux valeurs.
 
@@ -54,6 +56,16 @@ Couvre le defaut de synchronisation du lien avec la liste d'origines.
 
 **Attendu** : le lien ne porte plus de prefixe.
 
+**A.8 (lien recopie juste apres l'ouverture d'un autre lien)** Ouvrir un lien `?c=` valide (celui de B.3 convient, ou tout lien de partage). **Dans la premiere seconde**, cliquer sur « + Ajouter un prefixe » et saisir `203.0.113.0/24`. Attendre 2 secondes, copier l'URL de la barre d'adresse et l'ouvrir dans un autre onglet.
+
+**Attendu** : la liste d'origines du nouvel onglet porte `203.0.113.0/24`.
+
+**Echec caracteristique** : le prefixe manque dans le nouvel onglet. La mise a jour du lien tombee dans la fenetre d'initialisation avait ete ecartee et jamais rejouee.
+
+**A.9 (premier prefixe annonce)** Sur une page non degradee (section des origines autorisees sans bandeau d'avertissement), liste vide, activer un lecteur d'ecran (VoiceOver : Cmd+F5). Cliquer sur « + Ajouter un prefixe » puis taper `203.0.113.0/24` caractere par caractere.
+
+**Attendu** : une seule annonce, « Ce blob est maintenant restreint a 1 prefixe. », au premier caractere saisi. Aucune annonce aux caracteres suivants, ni a la saisie d'un deuxieme prefixe. Ce n'est pas verifiable sans lecteur d'ecran : sans lui, le noter comme non execute. A defaut, inspecter la region `aria-live` de la section et verifier que son texte change une seule fois.
+
 ---
 
 ## Sequence B : liste partagee de plus de seize prefixes (4 minutes)
@@ -90,9 +102,18 @@ Copier l'URL affichee et l'ouvrir dans un nouvel onglet.
 
 **Attendu** : les 16 lignes sont restaurees, aucun message, et le bouton « + Ajouter un prefixe » est desactive.
 
+**B.4 (liste dont une entree n'est pas du texte)** Fabriquer un lien avec la console, comme en B.1, mais avec `ipFilters: [{ toString: null }]` a la place de la liste de 17 prefixes. Ouvrir l'URL affichee dans un nouvel onglet.
+
+**Attendu** :
+- un bandeau d'erreur commencant par « Configuration partagee : liste d'origines non restauree », qui indique que l'entree 1 n'est pas du texte ;
+- le reste du formulaire est **complet** : cible `https://api.example.com`, mode d'auth, scope `GET:/v1/*`, TTL ;
+- la liste d'origines est vide.
+
+**Echec caracteristique** : aucun message et un formulaire a moitie rempli, ou une erreur dans la console et rien de restaure.
+
 ---
 
-## Sequence C : « Reinitialiser » decoche la dispense des journaux (2 minutes)
+## Sequence C : dispense des journaux, reinitialisation, import et annonces (8 minutes)
 
 Defaut couvert : apres « Reinitialiser », la case de dispense restait cochee et le blob suivant portait `allowAnyOrigin` sans que l'utilisateur le voie. Ce comportement touche le DOM et n'a pas de test automatise.
 
@@ -104,11 +125,46 @@ Defaut couvert : apres « Reinitialiser », la case de dispense restait cochee e
 
 **Attendu** : la case « Lire ces journaux depuis n'importe quelle adresse » est decochee, et la ligne de refus du bloc degrade (celle qui annonce que les journaux restent refuses) a disparu.
 
-**C.4** Rajouter un prefixe (par exemple `203.0.113.0/24`), remplir une cible et un scope minimaux, puis generer le blob. Decoder la configuration du blob (section d'import, ou lien de partage).
+**C.4** Rajouter un prefixe `198.51.100.0/24`, remplir une cible (`https://api.example.com`), un scope (`GET:/v1/*`) et une valeur quelconque dans « Token / Clé API » (`test-token`) : « Reinitialiser » a vide le token et retabli le mode `bearer`, et la generation est bloquee tant que le token est vide. Aucun appel a la cible n'est fait. Cocher « Activer les logs » (la case de dispense reste decochee), puis generer le blob. Noter le blob (`#result-blob`) et la cle client affichee comme `BLOB_A` et `KEY_A`.
 
-**Attendu** : le blob ne porte pas `allowAnyOrigin`.
+**C.5 (preuve par le comportement)** `/api/decode` et le lien de partage omettent le champ `logs`, ils ne peuvent donc pas montrer `allowAnyOrigin`. La preuve passe par `/logs/stream`. Arreter l'instance et la relancer avec un saut de proxy declare :
 
-**Echec caracteristique** : case encore cochee apres C.3, ou `allowAnyOrigin` present en C.4.
+```
+FGP_SALT=test FGP_LOGS_ENABLED=1 FGP_TRUSTED_PROXY_HOPS=1 pnpm run dev
+```
+
+Le sel est inchange, `BLOB_A` reste dechiffrable. Executer, en remplacant `BLOB_A` et `KEY_A` :
+
+```
+curl -sS -i -m 3 http://localhost:8000/logs/stream -H "X-FGP-Blob: BLOB_A" -H "X-FGP-Key: KEY_A" -H "X-Forwarded-For: 203.0.113.9"
+```
+
+**Attendu** : `HTTP/1.1 403` avec `"error":"ip_forbidden"`. L'adresse `203.0.113.9` est hors de `198.51.100.0/24` et la dispense est absente du blob. Refaire la meme commande avec `-H "X-Forwarded-For: 198.51.100.7"` : le flux s'ouvre (`HTTP/1.1 200`, `content-type: text/event-stream`), puis `curl` s'arrete seul au bout de 3 secondes (`-m 3`, code de sortie 28, normal).
+
+**C.6 (controle positif de la dispense)** Dans la page, cocher « Activer les logs » puis « Lire ces journaux depuis n'importe quelle adresse », garder le prefixe `198.51.100.0/24`, regenerer. Noter `BLOB_B` et `KEY_B`, relancer la commande de C.5 avec `BLOB_B`, `KEY_B` et `X-Forwarded-For: 203.0.113.9`.
+
+**Attendu** : `HTTP/1.1 200` et `text/event-stream`, alors que l'adresse est hors liste. Ce controle prouve que C.5 distingue bien les deux cas : sans lui, un `403` en C.5 ne dirait rien sur la dispense.
+
+**Echec caracteristique** : case encore cochee apres C.3, `200` en C.5 (le blob portait `allowAnyOrigin` malgre la case decochee), ou `403` en C.6 (la dispense n'est pas ecrite dans le blob).
+
+
+**C.7 (l'import decoche la dispense)** Relancer sans `FGP_TRUSTED_PROXY_HOPS` (retour a la commande du prerequis). Dans l'onglet Logs, cocher « Activer les logs » puis « Lire ces journaux depuis n'importe quelle adresse ». Dans la section d'import, coller `BLOB_A` avec `KEY_A` (blob porteur de `198.51.100.0/24`) et cliquer sur « Decoder ».
+
+**Attendu** :
+- la case « Lire ces journaux depuis n'importe quelle adresse » est **decochee** ;
+- la note sous la case est repassee sur « Decochee, la consultation des journaux suit la liste d'origines du blob. » ;
+- le message de confirmation se termine par « La lecture des journaux depuis n'importe quelle adresse a ete decochee : le blob decode ne dit pas si elle etait autorisee, et le defaut ferme. » ;
+- « Activer les logs » est reste coche.
+
+**Echec caracteristique** : case encore cochee apres l'import, ou note encore sur l'etat « ouverte ». Un blob regenere ensuite porterait `allowAnyOrigin`.
+
+**Attendu aussi** : sans avoir coche la dispense au prealable, le message ne mentionne pas le decochage.
+
+**C.8 (la page des journaux annonce les refus)** Relancer avec `FGP_TRUSTED_PROXY_HOPS=1`. Ouvrir `/logs` avec `BLOB_A` et `KEY_A` (blob filtre sur `198.51.100.0/24`, logs actifs, dispense absente), lecteur d'ecran actif. Emettre une requete proxy depuis une origine hors liste, origine etablie, avec un blob d'usage normal (`curl` sur `/v1/test` avec `X-FGP-Blob`, `X-FGP-Key` et `X-Forwarded-For: 203.0.113.9`). Elle est refusee en `403 ip_forbidden` et journalisee.
+
+**Attendu** : la region live annonce « Nouvelle requete, dont 1 refusee pour origine. ». Avec plusieurs refus dans la meme salve : « N nouvelles requetes, dont N refusees pour origine ». La ligne de la liste reste en `aria-hidden`, c'est la region qui porte l'annonce. Sans lecteur d'ecran, lire le texte de l'element `#logs-announce` dans la console apres la requete.
+
+**Echec caracteristique** : « Nouvelle requete. » seul, le refus passe pour une requete ordinaire.
 
 ---
 

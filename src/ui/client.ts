@@ -108,7 +108,7 @@ import type { AppsPermissionsState } from "./client/types.ts";
   setupGenerate(els, state, showError, hideError, logsTab.read, authDeps, byok, ipFilters);
   setupClipboard();
   setupTestScope(state, authDeps);
-  setupImportConfig(authDeps, state, ipFilters);
+  setupImportConfig(authDeps, state, ipFilters, logsTab);
   setupTabs();
   setupDocLinks();
 

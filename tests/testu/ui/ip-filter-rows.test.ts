@@ -6,7 +6,10 @@
 import { test } from "node:test";
 
 import { assertEquals, assertStringIncludes } from "../../_assert.ts";
-import { ipFilterRowMessages } from "../../../src/ui/client/ip-filter-rows.ts";
+import {
+  firstPrefixAnnouncement,
+  ipFilterRowMessages,
+} from "../../../src/ui/client/ip-filter-rows.ts";
 
 function lineReferences(messages: readonly (string | null)[]): (number | null)[] {
   return messages.map((message) => {
@@ -96,4 +99,17 @@ test("aucun message ne designe sa propre ligne, sur toutes les listes d'un petit
       });
     }
   }
+});
+
+// Sur une page non degradee, saisir le premier prefixe changeait le badge sans rien annoncer :
+// syncSeverity() ne parle que de l'etat degrade. L'annonce est celle de la spec UI
+// (docs/design/ip-filtering-ui.md, section 7.5).
+test("la premiere ligne non vide est annoncee, une seule fois", () => {
+  assertEquals(firstPrefixAnnouncement(0, 1), "Ce blob est maintenant restreint à 1 préfixe.");
+  // Chaque frappe suivante repasse par le meme chemin : le decompte ne bouge plus, donc la
+  // phrase ne se repete pas.
+  assertEquals(firstPrefixAnnouncement(1, 1), null);
+  assertEquals(firstPrefixAnnouncement(1, 2), null);
+  assertEquals(firstPrefixAnnouncement(2, 1), null);
+  assertEquals(firstPrefixAnnouncement(1, 0), null);
 });

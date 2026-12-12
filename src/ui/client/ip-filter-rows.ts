@@ -37,6 +37,14 @@ export function ipFilterIssueMessage(issue: IpFilterIssue): string {
 
 // Le message de chaque ligne, null quand elle est utilisable. Seule la seconde occurrence d'un
 // doublon porte le message : la premiere est celle qui reste quand l'auteur corrige.
+// Le badge passe de « Aucune restriction » a « 1 prefixe » sans qu'aucune annonce ne
+// l'accompagne : syncSeverity() ne parle que de l'etat degrade. La transition et non le
+// decompte, sinon la meme phrase part a chaque caractere frappe.
+export function firstPrefixAnnouncement(before: number, after: number): string | null {
+  if (before !== 0 || after !== 1) return null;
+  return "Ce blob est maintenant restreint à 1 préfixe.";
+}
+
 export function ipFilterRowMessages(values: readonly string[]): (string | null)[] {
   const canonicals = values.map((value) => canonicalIpFilter(value.trim()));
 

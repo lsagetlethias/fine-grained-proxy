@@ -4,6 +4,7 @@ import {
   originAnnounceOnEmit,
   originAnnounceOnSync,
 } from "./client/origin-banner.ts";
+import { logsAnnouncement } from "./client/logs-announce.ts";
 
 (function () {
   "use strict";
@@ -92,6 +93,7 @@ import {
   let derivedKey: CryptoKey | null = null;
   let saltCache: string | null = null;
   let announcePending = 0;
+  let denialPending = 0;
   let originAnnounce = NO_ORIGIN_ANNOUNCE;
   let announceTimer: number | undefined;
   let autoScroll = true;
@@ -498,6 +500,7 @@ import {
       announceTimer = undefined;
     }
     announcePending = 0;
+    denialPending = 0;
   }
 
   // Le decompte se refait a chaque ajout et a chaque eviction du ring buffer : il porte sur
@@ -638,6 +641,9 @@ import {
     // qu'il ne soit pas lu comme un refus de l'API cible.
     const denial = originDenialLabel(entry);
     if (denial !== null) {
+      // Le libelle vit dans un li en aria-hidden : sans ce decompte le refus ne sort pas de
+      // l'ecran, et la salve s'annonce comme une requete ordinaire.
+      denialPending++;
       const row = document.createElement("div");
       // Neutre et non ambre : le badge de statut porte deja la couleur, et repeter une
       // alerte sur chaque ligne refait le mur d'avertissements que le design ecarte.
@@ -785,16 +791,16 @@ import {
     announcePending++;
     if (announceTimer !== undefined) return;
     announceTimer = setTimeout(() => {
-      const n = announcePending;
+      const text = logsAnnouncement({
+        entries: announcePending,
+        originDenials: denialPending,
+        unresolvedOrigin: originAnnounce.pending,
+      });
       announcePending = 0;
+      denialPending = 0;
       announceTimer = undefined;
-      const origin = originAnnounce.pending
-        ? " Certaines entrées n'ont pas d'origine. Voir l'explication au-dessus de la liste."
-        : "";
       originAnnounce = originAnnounceOnEmit(originAnnounce);
-      if (n === 1) announceEl.textContent = "Nouvelle requête." + origin;
-      else if (n > 1) announceEl.textContent = n + " nouvelles requêtes." + origin;
-      else if (origin !== "") announceEl.textContent = origin.trim();
+      if (text !== null) announceEl.textContent = text;
     }, ANNOUNCE_INTERVAL_MS) as unknown as number;
   }
 

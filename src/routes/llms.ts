@@ -99,8 +99,9 @@ no dot-path), a \`values\` array using the same types as above, and an optional
 - A repeated parameter passes only if every occurrence matches \`values\`, up to
   4 occurrences when the filter holds a \`regex\` at any depth, 64 otherwise.
 - \`any\` accepts a string only, at any depth: a query value is always a string.
-- A blob with a non-empty \`queryFilters\` is version 5, and an older proxy
-  rejects it rather than serving it without the constraint.
+- A blob with a non-empty \`queryFilters\` requires version 5 or later, and an
+  older proxy rejects it rather than serving it without the constraint. Each axis
+  sets a floor and the blob carries the highest one, never an equality.
 
 IP filtering restricts who may use a blob, whatever the method or path. The blob
 carries \`ipFilters\`, an array of up to 16 CIDR prefixes, IPv4 or IPv6, passed as
@@ -134,8 +135,8 @@ constraint. Rules:
   setting \`allowAnyOrigin: true\` in its \`logs\` object: any origin holding the
   blob and the key may then read the logs. Absent or false, the stream follows the
   list. It never opens the proxy route.
-- A blob with a non-empty \`ipFilters\` is version 6, and an older proxy rejects
-  it rather than serving it from anywhere.
+- A blob with a non-empty \`ipFilters\` requires version 6 or later, and an older
+  proxy rejects it rather than serving it from anywhere.
 - On an instance sitting behind a router that does not declare its proxy hops,
   every request to a filtered blob is refused as soon as that router adds
   \`X-Forwarded-For\` or \`X-Real-IP\`, which is what such a router normally does.

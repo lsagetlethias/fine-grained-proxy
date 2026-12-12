@@ -2690,6 +2690,9 @@ Une adresse retenue qui n'est pas une adresse IP valide (valeur forgée, texte l
 - La page de configuration affiche l'adresse que le serveur voit pour le visiteur et dit pourquoi elle ne peut pas la donner quand c'est le cas (§12.15). Cette adresse n'est pas celle d'un runner CI : elle sert à renseigner un blob personnel ou à vérifier ce que l'instance voit.
 - Le testeur de scopes (§12.5) et le test de bout en bout ne vérifient pas le filtre IP, et l'UI le dit.
 - `/api/decode` et le partage de configuration (`?c=`) ne redactent pas `ipFilters` : des plages d'adresses ne sont pas un secret d'authentification. Un blob partagé reproduit donc le filtre de l'original.
+- **L'import d'une configuration décoche la dispense de lecture des journaux** (`logs.allowAnyOrigin`). `/api/decode` n'expose pas le champ `logs` : l'import ne voit pas la politique du blob importé et ne peut pas l'appliquer, il revient donc au défaut, qui ferme. Laisser la case cochée ferait partir le blob régénéré avec la dispense sur la liste importée, et son porteur lirait les journaux depuis n'importe quelle adresse. « Activer les logs » reste tel quel, journaliser n'ouvre aucun accès. Quand la case était cochée, le message de fin d'import le dit, que l'import ait réussi ou soit partiel, et la note sous la case repasse sur « suit la liste d'origines du blob ».
+- Une liste `ipFilters` dont une entrée n'est pas du texte refuse la liste entière à la restauration (lien `?c=` ou import), avec le bandeau « liste d'origines non restaurée » qui désigne l'entrée en cause. Le reste du formulaire est restauré normalement.
+- La saisie du premier préfixe est annoncée une fois aux lecteurs d'écran (« Ce blob est maintenant restreint à 1 préfixe. »), pas à chaque caractère. La région live de `/logs` annonce le nombre de requêtes refusées pour origine, par exemple « 3 nouvelles requêtes, dont 2 refusées pour origine ».
 
 ### 20.8 Le stream de journaux et sa dispense
 

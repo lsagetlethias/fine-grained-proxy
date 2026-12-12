@@ -34,6 +34,10 @@ export interface LogsTabApi {
   // fermer. Laisser la case cochee sur un formulaire remis a zero fait partir le blob suivant
   // avec une consultation de journaux ouverte a toute origine, sans que rien ne l'affiche.
   reset(): void;
+  // Ferme la consultation des journaux, et dit si elle etait ouverte. Un appelant qui ecrase
+  // le formulaire sans connaitre la politique de journaux de sa source n'a que ce choix, et
+  // doit l'afficher : sans quoi l'auteur croit lire la configuration qu'il vient de charger.
+  closeOrigin(): boolean;
 }
 
 export function setupLogsTab(ipFilters: IpFiltersApi): LogsTabApi {
@@ -126,6 +130,15 @@ export function setupLogsTab(ipFilters: IpFiltersApi): LogsTabApi {
   });
   refreshDetailedAvailability();
 
+  function closeOrigin(): boolean {
+    const wasOpen = anyOriginBox.checked;
+    anyOriginBox.checked = false;
+    // Decocher par script n'emet ni « change » ni « input » : la note et la ligne de refus
+    // du bloc degrade resteraient sur l'etat precedent sans cette resynchronisation.
+    refreshDetailedAvailability();
+    return wasOpen;
+  }
+
   return {
     read() {
       if (!enabledBox.checked) return null;
@@ -136,10 +149,8 @@ export function setupLogsTab(ipFilters: IpFiltersApi): LogsTabApi {
       return config;
     },
     reset() {
-      anyOriginBox.checked = false;
-      // Decocher par script n'emet ni « change » ni « input » : la note et la ligne de refus
-      // du bloc degrade resteraient sur l'etat precedent sans cette resynchronisation.
-      refreshDetailedAvailability();
+      closeOrigin();
     },
+    closeOrigin,
   };
 }
