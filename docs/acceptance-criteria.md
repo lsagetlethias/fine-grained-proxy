@@ -5194,7 +5194,7 @@ Ref : `docs/specs.md` §20.7, `docs/design/ip-filtering-ui.md` §9.4.
 ### AC-68.11 Le diagnostic du plafond de blob nomme la liste
 
 **Given** une configuration dont la taille depasse le plafond du blob, la liste y contribuant
-**When** la generation est refusee en `414 blob_too_large`
+**When** la generation est refusee en `400 blob_too_large` (le `414` est celui de la route proxy face a un blob trop long, pas celui de la generation)
 **Then** le message nomme les filtres IP parmi les contributeurs. Sans cela, son auteur raccourcit ses scopes sans comprendre pourquoi cela ne suffit pas
 
 ## Assumptions : proprietes cryptographiques non directement testables

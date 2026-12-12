@@ -82,8 +82,10 @@ L'adresse est résolue par le serveur **au rendu de la page** et écrite dans le
 |---|---|---|
 | `ok` | adresse en mono, `select-all`, note « Relevée au chargement de la page. Rechargez-la si vous changez de réseau. » | rendus, labellisés avec la valeur |
 | `ok` + adresse privée ou loopback | idem, plus HINT : « Adresse privée : vous êtes probablement en local ou derrière un réseau interne non déclaré. » | rendus |
-| `untrusted` (dégradé : résolution non digne de confiance, ADR D4 cas 3) | « Non déterminée » et une phrase renvoyant au bloc d'alerte au-dessus | **non rendus** |
+| `untrusted` (dégradé : résolution non digne de confiance, ADR D4 cas 3), avec une `cause` : `provenance` ou `hops` (§3.2) | « Non déterminée » et une phrase renvoyant au bloc d'alerte au-dessus | **non rendus** |
 | `unknown` (aucune adresse de pair lisible, ne devrait pas arriver sur un vrai serveur) | « Non déterminée », « Le serveur n'a pas pu lire l'adresse de la connexion. » | **non rendus** |
+
+`unknown` n'est **pas** un état dégradé au sens du §3.2 : sa cause n'est pas un réglage de `FGP_TRUSTED_PROXY_HOPS`, il n'y a donc ni bloc `#ip-degraded`, ni avertissement sous le bouton Générer, ni badge « Refusé par l'instance », ni consigne sur les sauts de proxy. Son seul rendu est la ligne de `#ip-seen` du tableau ci-dessus. Aucun message d'opérateur à copier non plus : on n'a aucune correction à prescrire.
 
 Quand la résolution n'aboutit pas (`untrusted` ou `unknown`), ce n'est pas un chargement qui échoue : c'est un rendu différent. Le serveur n'émet alors **ni adresse, ni bouton d'ajout dans le HTML**, pas des éléments cachés par `hidden`. Une adresse absente du DOM ne peut ni fuiter, ni être ajoutée par erreur.
 
@@ -98,6 +100,17 @@ Les boutons d'ajout sont en `aria-disabled="true"` (pas `disabled`) quand l'entr
 | absent (`hidden`) | pas dégradé | n/a |
 | `caution` | dégradé et 0 ligne non vide | « Cette instance ne sait pas d'où viennent vos appels » |
 | `danger` | dégradé et au moins 1 ligne non vide | « Un blob avec ce filtre sera refusé par cette instance » |
+
+« Dégradé » veut dire `seen.state === "untrusted"`, et rien d'autre. `unknown` n'est pas dégradé : le bloc n'est pas rendu.
+
+Le bloc existe en deux variantes selon `seen.cause`, car les deux causes se corrigent dans des sens opposés :
+
+| `cause` | Constat affiché | Consigne à l'opérateur |
+|---|---|---|
+| `provenance` | l'instance reçoit `X-Forwarded-For` ou `X-Real-IP` sans être configurée pour s'y fier | positionner `FGP_TRUSTED_PROXY_HOPS` au nombre de proxys de confiance (par exemple `1`) |
+| `hops` | `FGP_TRUSTED_PROXY_HOPS` déclare des proxys, mais le `X-Forwarded-For` de la requête est absent, illisible ou plus court que ce nombre | vérifier que la variable ne dépasse pas le nombre réel de proxys et que le proxy pose bien l'en-tête ; si la variable est déjà juste, la baisser ne change rien |
+
+La phrase « positionner `FGP_TRUSTED_PROXY_HOPS` » est réservée à `provenance`. Elle enverrait un opérateur qui a sur-déclaré en déclarer davantage. Le message copiable pour l'opérateur suit la même variante.
 
 La sévérité se pilote par l'état du formulaire, pas par un événement (même doctrine que l'alerte deny-by-default de `query-filters.ts`).
 
@@ -124,7 +137,7 @@ Pas de `GET /api/client-ip`. La page de configuration est rendue côté serveur 
 ```ts
 type IpSeen =
   | { state: "ok"; ip: string; single: string; enclosing: string; isPrivate: boolean }
-  | { state: "untrusted" }
+  | { state: "untrusted"; cause: "provenance" | "hops" }
   | { state: "unknown" };
 
 IpFiltersSection({ seen }: { seen: IpSeen })
@@ -205,12 +218,15 @@ export function IpFiltersSection({ seen }: { seen: IpSeen }) {
           Optionnel. Sans préfixe, ce blob est utilisable depuis n'importe quelle adresse.
         </p>
 
-        {/* 1. Etat dégradé, premier élément après l'intro. Rendu avec `hidden` sauf si
-            seen.state === "untrusted" ou "unknown" : décision serveur, au rendu. Le client
-            ne fait que piloter data-severity selon le nombre de lignes. */}
+        {/* 1. Etat dégradé, premier élément après l'intro. Rendu SEULEMENT si
+            seen.state === "untrusted" (`{seen.state === "untrusted" && <DegradedBlock cause={seen.cause} />}`),
+            jamais pour "ok" ni pour "unknown" : décision serveur, au rendu, l'élément est
+            absent du HTML et non masqué. Le client ne fait que piloter data-severity selon
+            le nombre de lignes. Le paragraphe de constat et le paragraphe de consigne
+            ci-dessous existent en deux variantes selon seen.cause, voir §3.2 : le JSX
+            montre la variante "provenance". */}
         <div
           id="ip-degraded"
-          hidden={seen.state === "ok"}
           data-severity="caution"
           aria-labelledby="ip-degraded-title"
           class={ALERT_BLOCK_CLASS}
@@ -381,7 +397,9 @@ Erreur, mêmes classes que `auth-headers.ts` : `w-full flex items-start gap-1.5 
   <AlertTriangleIcon />
   <p>
     Ce blob porte un filtre IP et cette instance le refusera pour l'instant. Le refus vient de
-    l'instance, pas de votre blob : l'opérateur doit positionner{" "}
+    l'instance, pas de votre blob : {/* variante "provenance" ; en "hops" : « l'opérateur doit
+    vérifier FGP_TRUSTED_PROXY_HOPS (jamais plus de sauts que de proxys réels) et le
+    X-Forwarded-For que pose son proxy » */}l'opérateur doit positionner{" "}
     <code class="font-mono">FGP_TRUSTED_PROXY_HOPS</code>.{" "}
     <a href="#ip-filters-details" id="ip-generate-warning-link"
        class="font-medium underline focus:outline-hidden focus:ring-2 focus:ring-fgp-500 rounded-sm">
@@ -487,7 +505,7 @@ Au moment de **générer**, le récapitulatif `#ip-generate-warning` est lié au
 4. **Export, import et partage** (`share-config.ts`, `import-config.ts`) : `ipFilters` doit y voyager, et `setEntries()` ouvre le `<details>` quand la liste n'est pas vide. Il n'y a pas de secret ici, donc pas de mode « redacted ».
 5. `reset()` : vide la liste, referme le `<details>`, retire le récapitulatif de génération.
 6. Le blob a une limite de 4096 caractères (ADR-0005) : 16 préfixes IPv6 n'y sont pas gratuits. Le message d'erreur de génération existant doit rester lisible quand c'est cette liste qui fait déborder, à vérifier.
-7. Couverture de tests suggérée pour le testeur : sévérité caution vs danger selon la liste, `untrusted` rendu sans adresse ni bouton d'ajout dans le HTML (pas seulement masqués), `Cache-Control: private, no-store` sur la page, boutons d'ajout `aria-disabled` sur doublon et au plafond, ouverture du `<details>` sur validation en échec, ligne vide refusée, et la matrice de la case de dispense (§11.4).
+7. Couverture de tests suggérée pour le testeur : sévérité caution vs danger selon la liste, `untrusted` rendu sans adresse ni bouton d'ajout dans le HTML (pas seulement masqués), consigne propre à chaque `cause`, `unknown` rendu sans bloc `#ip-degraded` ni mention de `FGP_TRUSTED_PROXY_HOPS`, `Cache-Control: private, no-store` sur la page, boutons d'ajout `aria-disabled` sur doublon et au plafond, ouverture du `<details>` sur validation en échec, ligne vide refusée, et la matrice de la case de dispense (§11.4).
 8. La route de la page (`src/routes/ui.tsx`) pose `Cache-Control: private, no-store` et résout l'adresse avec la fonction du proxy avant de rendre `ConfigPage`.
 9. La case de dispense des journaux (§11) vit dans `sidebar-panels.tsx`, onglet Logs, pas dans `IpFiltersSection`. Elle lit l'état de la liste d'origines : le client expose le nombre de lignes non vides au module logs-tab.
 

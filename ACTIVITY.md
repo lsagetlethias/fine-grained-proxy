@@ -400,3 +400,13 @@
   - Un corps absent ou vide ne refuse jamais sur le `Content-Type` : le verdict revient aux scopes. Le fail-closed reste tenu par `decideBodyFilters`, qui refuse déjà une absence pour un scope porteur de filtres.
   - Pas d'ADR : le correctif tient dans le cadre de l'ADR-0004 (body filters) et de l'ADR-0010 (limites), il n'en modifie aucune décision.
 - **Prochaines étapes** : aucune ouverte par ce correctif.
+
+## 2026-12-12 : Suites CodeRabbit du filtrage IP, documentation (PO)
+
+- **Changements** :
+  - `docs/acceptance-criteria.md` : AC-68.11 corrigé, la génération d'un blob trop grand sort en `400 blob_too_large`, le `414` est celui de la route proxy
+  - `docs/review/recette-manuelle-ip-filtres.md` : démarrage avec `FGP_LOGS_ENABLED=1`, séquence C refondue (token de test, preuve par `/logs/stream` avec `FGP_TRUSTED_PROXY_HOPS=1` et contrôle positif de la dispense), cinq scénarios ajoutés (A.8, A.9, B.4, C.7, C.8)
+  - `docs/specs.md` §20.7 : l'import décoche la dispense de lecture des journaux, une entrée non textuelle refuse la liste, annonces lecteur d'écran
+  - `docs/changelog.md` : cinq items du 12 décembre
+- **Décisions** : l'import revient au défaut qui ferme car `/api/decode` n'expose pas `logs`
+- **Prochaines étapes** : exécuter la recette en navigateur avec lecteur d'écran (A.9, C.8)

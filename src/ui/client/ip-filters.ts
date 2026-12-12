@@ -4,7 +4,7 @@ import {
   MAX_IP_FILTERS,
 } from "../../middleware/ip-filter.ts";
 import { assertElement } from "./elements.ts";
-import { ipFilterRowMessages } from "./ip-filter-rows.ts";
+import { firstPrefixAnnouncement, ipFilterRowMessages } from "./ip-filter-rows.ts";
 
 const ERROR_ICON =
   '<svg class="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>';
@@ -19,7 +19,9 @@ function listRefusal(entries: unknown): string | null {
   if (issue === null) return null;
   const detail = issue.code === "too-many"
     ? `${issue.count} préfixes pour un maximum de ${MAX_IP_FILTERS}`
-    : "la liste n'est pas un tableau de préfixes";
+    : issue.code === "not-text"
+      ? `l'entrée ${issue.index + 1} n'est pas du texte`
+      : "la liste n'est pas un tableau de préfixes";
   return `liste d'origines non restaurée (${detail}). Le formulaire ne porte aucune ` +
     "restriction d'origine, regénérer depuis cet écran produirait un token ouvert à toute adresse.";
 }
@@ -72,6 +74,7 @@ export function setupIpFilters(): IpFiltersApi {
   const baseHint = hint.textContent ?? "";
   let nextUid = 1;
   let lastStatus = "";
+  let filledCount = 0;
   let degradedAnnounced = false;
   const countListeners: ((count: number) => void)[] = [];
   const changeListeners: (() => void)[] = [];
@@ -99,6 +102,7 @@ export function setupIpFilters(): IpFiltersApi {
 
   function syncSeverity(): void {
     const count = filled().length;
+    filledCount = count;
     const danger = degraded && count > 0;
 
     badge.textContent = count === 0
@@ -256,8 +260,13 @@ export function setupIpFilters(): IpFiltersApi {
       renumber();
     });
     field.addEventListener("input", () => {
+      const before = filledCount;
       syncAddButtons();
       syncSeverity();
+      // Seulement sur le chemin de la frappe : les boutons d'ajout et la restauration posent
+      // des lignes deja remplies et portent leur propre annonce.
+      const message = firstPrefixAnnouncement(before, filledCount);
+      if (message !== null) announce(message);
     });
     removeButton(row).addEventListener("click", () => removeRow(row));
   }
@@ -361,12 +370,14 @@ export function setupIpFilters(): IpFiltersApi {
         renumber();
         return refusal;
       }
-      const list = entries as unknown[];
+      // Les entrees sont du texte, le controle de forme l'a verifie : une valeur non
+      // textuelle a refuse la liste entiere, avant que la moindre ligne ne soit construite.
+      const list = entries as string[];
       // Ouvrir avant d'ajouter : la region de statut vit dans le <details>, et le contenu
       // d'un <details> ferme n'est pas dans l'arbre d'accessibilite. L'annonce de passage en
       // etat degrade, emise pendant l'ajout, serait perdue sans etre rejouee ensuite.
       if (list.length > 0) details.open = true;
-      for (const entry of list) addRow(typeof entry === "string" ? entry : String(entry), false);
+      for (const entry of list) addRow(entry, false);
       // Apres la boucle et non dans addRow : la liste vient d'une source que le formulaire
       // n'a pas ecrite, ses entrees invalides doivent se voir sans attendre un blur ou une
       // generation (AC-68.5), et la detection de doublon a besoin des voisines deja posees.

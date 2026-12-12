@@ -1,5 +1,13 @@
 # Changelog
 
+## 12 décembre 2026
+
+- Importer une configuration décoche « Lire ces journaux depuis n'importe quelle adresse », et le message d'import le dit : le blob importé ne révèle pas ce réglage, donc l'import revient au défaut qui ferme. Avant, le blob régénéré après un import laissait lire ses journaux depuis n'importe quelle adresse
+- Un lien de partage recopié dans la seconde qui suit l'ouverture d'un autre lien porte désormais le préfixe IP qu'on vient d'ajouter. Il en sortait sans
+- Un lien dont la liste d'origines contient autre chose que du texte affiche une erreur, au lieu de laisser le formulaire à moitié rempli sans rien dire
+- La saisie du premier préfixe IP est annoncée aux lecteurs d'écran
+- La page `/logs` annonce le nombre de requêtes refusées pour origine
+
 ## 8 décembre 2026
 
 - Nouveau filtrage par adresse IP : un blob peut lister jusqu'à 16 plages CIDR (IPv4 et IPv6) et refuse toute requête venue d'ailleurs, en `403 ip_forbidden`. Le message ne révèle jamais la liste. Il donne l'adresse vue par le proxy quand l'origine est établie. Quand elle ne l'est pas, il ajoute l'adresse de la connexion seulement si elle est publique, sinon aucune. Sans liste, rien ne change pour vos blobs existants
