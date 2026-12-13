@@ -10,7 +10,7 @@ Etat reel apres implementation, et non couverture prevue. Mesure du 9 decembre 2
 | Criteres couverts par un test nomme | 139 |
 | Criteres sans test, motifs ci-dessous | 4 |
 | Tests ajoutes par ce lot | 161 |
-| Suite complete | 1054 tests, 0 echec, 1 `todo` |
+| Suite complete | 1187 tests, 0 echec, 0 `todo` |
 
 Avant le lot la suite comptait 893 tests. Les 161 tests ajoutes se repartissent en 128 tests
 unitaires et 33 tests d'integration. Aucun test e2e : aucun critere de ce lot ne demande un
@@ -141,19 +141,11 @@ avait laisse survivre AC-45.13 faux pendant deux lots. Les numeros ont ete reali
 qu'une seule assertion soit touchee, et les annotations « registre v5 » devenues inutiles ont
 ete retirees.
 
-## Le critere en `todo`
+## Le critere qui etait en `todo`
 
-**AC-66.8** est monte en `todo` et non en echec, sur decision du lead. Le schema d'erreur du
-stream declare bien `ip_forbidden`, ce que la convention du projet exige, mais aucun registre
-publie ne porte la route : `registerPath(streamRoute)` alimente le registre de `logsRoutes`
-tandis que `/api/openapi.json` ne publie que celui de `uiRoutes`. Aucune route `/logs*` n'y
-figure, `/logs/health` comprise. Le defaut precede ce lot et le corriger elargirait le contrat
-public de l'instance, ce qui se decide pour soi-meme. Le `todo` est prefere a un `skip` parce
-qu'il execute : le jour ou le registre est publie, la suite signale un `todo` reussi, donc le
-critere se reclame tout seul.
+**AC-66.8** etait monte en `todo` : le schema d'erreur du stream declarait `ip_forbidden`, mais la declaration alimentait le registre de `logsRoutes`, que `/api/openapi.json` ne publie pas. Le defaut a ete tranche en retirant la declaration et non en la publiant : le schema et la route sont remplaces par le type `StreamErrorCode`, et le critere verifie desormais ce qui est vrai, aucune route `/logs*` publiee et aucune declaration orpheline hors `/logs/health`. Il n'est plus en `todo`.
 
-La moitie qui tient malgre tout est couverte par AC-66.1, qui lit le corps reellement servi :
-un schema qui declare invalide le corps que sa route rend est faux, publie ou non.
+`ip_forbidden` se verifie sur le corps reellement servi, par AC-66.1.
 
 ## Deux criteres que le code a tranches contre moi
 
