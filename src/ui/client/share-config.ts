@@ -12,8 +12,10 @@ import type { IpFiltersApi } from "./ip-filters.ts";
 import {
   SHARE_INIT_IDLE,
   shareInitBegin,
-  shareInitDefer,
   shareInitEnd,
+  shareInitLossy,
+  shareInitReplace,
+  shareInitTouch,
 } from "./share-init.ts";
 
 function readCurrentConfig(
@@ -165,7 +167,10 @@ export function setupShareConfig(
     init = shareInitBegin();
     decodePublicConfig(encoded).then((config) => {
       const ipRefusal = applyConfig(config, authDeps, ipFilters);
-      if (ipRefusal !== null) showError("Configuration partagée : " + ipRefusal);
+      if (ipRefusal !== null) {
+        showError("Configuration partagée : " + ipRefusal);
+        init = shareInitLossy(init);
+      }
       const report = restoreScopeFilters(config.scopes, filtersData);
       // Un filtre que le formulaire ne sait pas reafficher ne doit pas disparaitre en
       // silence : regenerer depuis cet ecran produirait un token plus large que celui qui
@@ -176,6 +181,7 @@ export function setupShareConfig(
             report.unsupported[0] +
             ". Regénérer depuis cet écran produirait un token plus large.",
         );
+        init = shareInitLossy(init);
       }
       const scopesTa = document.getElementById("scopes");
       if (scopesTa) scopesTa.dispatchEvent(new Event("input"));
@@ -188,8 +194,10 @@ export function setupShareConfig(
       setTimeout(() => {
         const ended = shareInitEnd(init);
         init = ended.state;
-        // Depuis l'etat final du formulaire : chaque mise a jour de la fenetre a ete ecartee
-        // par la garde, et lever la garde ne la reprogramme pas toute seule.
+        // Depuis l'etat final du formulaire, et seulement si l'utilisateur y a touche pendant
+        // la fenetre : sans cette condition, les evenements de la restauration elle-meme
+        // declenchaient le rejeu, et un lien dont un filtre n'avait pas pu etre reaffiche
+        // etait reecrit sans ce filtre. Ouvrir le lien suffisait a le vider.
         if (ended.replay) scheduleUpdate();
       }, 600);
     }).catch(() => {
@@ -199,10 +207,7 @@ export function setupShareConfig(
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleUpdate(): void {
-    if (init.initializing) {
-      init = shareInitDefer(init);
-      return;
-    }
+    if (init.initializing) return;
     if (debounceTimer !== null) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       updateShareUrl(filtersData, authDeps, ipFilters);
@@ -216,6 +221,19 @@ export function setupShareConfig(
     "test-method", "test-path", "test-body",
   ];
 
+  // La restauration pose ses valeurs par script puis emet « new Event » pour reveiller les
+  // modules qui en dependent. Ces evenements arrivent par les memes ecouteurs qu'une saisie et
+  // n'en different que par « isTrusted » : c'est la seule facon de savoir si le formulaire a
+  // ete modifie par l'utilisateur ou par la restauration.
+  function markIfTrusted(event: Event): void {
+    if (event.isTrusted) init = shareInitTouch(init);
+  }
+
+  function onFormEvent(event: Event): void {
+    markIfTrusted(event);
+    scheduleUpdate();
+  }
+
   const nameInput = document.getElementById("config-name") as HTMLInputElement | null;
   if (nameInput) {
     nameInput.addEventListener("input", () => updateTitle(nameInput.value || undefined));
@@ -223,33 +241,55 @@ export function setupShareConfig(
   for (const id of fields) {
     const el = document.getElementById(id);
     if (el) {
-      el.addEventListener("input", scheduleUpdate);
-      el.addEventListener("change", scheduleUpdate);
+      el.addEventListener("input", onFormEvent);
+      el.addEventListener("change", onFormEvent);
     }
   }
 
   document.querySelectorAll<HTMLInputElement>("input[name=ttl]").forEach((radio) => {
-    radio.addEventListener("change", scheduleUpdate);
+    radio.addEventListener("change", onFormEvent);
   });
 
   const headersList = document.getElementById("custom-headers-list");
   if (headersList) {
-    headersList.addEventListener("input", scheduleUpdate);
-    headersList.addEventListener("change", scheduleUpdate);
+    headersList.addEventListener("input", onFormEvent);
+    headersList.addEventListener("change", onFormEvent);
   }
 
   const bodyFiltersPanel = document.getElementById("body-filters-list");
   if (bodyFiltersPanel) {
-    bodyFiltersPanel.addEventListener("input", scheduleUpdate);
-    bodyFiltersPanel.addEventListener("change", scheduleUpdate);
+    bodyFiltersPanel.addEventListener("input", onFormEvent);
+    bodyFiltersPanel.addEventListener("change", onFormEvent);
   }
 
   // Des plages d'adresses ne sont pas un secret : elles voyagent dans le lien de partage,
   // contrairement aux valeurs de headers et a la cle personnalisee.
   const ipList = document.getElementById("ip-filters-list");
   if (ipList) {
-    ipList.addEventListener("input", scheduleUpdate);
-    ipList.addEventListener("change", scheduleUpdate);
+    ipList.addEventListener("input", onFormEvent);
+    ipList.addEventListener("change", onFormEvent);
+  }
+
+  // Les boutons de la liste d'origines ecrivent la valeur des lignes par script : leur mutation
+  // arrive par ipFilters.onChange, qui ne porte aucun evenement a trier. Le clic, lui, est bien
+  // un geste de l'utilisateur, et c'est a ce titre qu'il autorise le rejeu. Les deux boutons de
+  // suggestion vivent hors du <details>, d'ou les trois racines.
+  for (const id of ["ip-filters-details", "btn-ip-add-single", "btn-ip-add-enclosing"]) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", markIfTrusted);
+  }
+
+  // Les trois presets remplacent la configuration entiere au lieu de la modifier, et leur clic
+  // est un geste au meme titre que les precedents. Ecoute ici plutot qu'un parametre de plus a
+  // setupPresets : presets.ts n'a pas a connaitre le lien de partage, et cette liste d'ids est
+  // celle que ce fichier tient deja pour tout le formulaire.
+  for (const id of ["btn-preset-scalingo", "btn-preset-scalingo-db", "btn-preset-clear"]) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("click", (event) => {
+        if (event.isTrusted) init = shareInitReplace(init);
+      });
+    }
   }
   // Les evenements de saisie ne couvrent que la frappe : l'ajout et la suppression par
   // bouton ecrivent la valeur par script, sans les emettre. Sans cet abonnement le lien
