@@ -32,10 +32,28 @@ function displaySubType(type: string, value: unknown): string | null {
   return typeof value === "string" ? "text" : null;
 }
 
-// Le texte affiche pour un scalaire. buildScopes relit le sous-type pour retrouver la valeur
-// d'origine, donc le texte d'un « null » n'a aucune importance et le champ reste vide.
-function scalarText(value: unknown): string {
-  return value === null ? "" : String(value);
+type ScalarDisplay =
+  | { ok: true; subType: string; text: string }
+  | { ok: false; reason: string };
+
+// Le sous-type ET le texte affiche pour un scalaire, ou le refus. buildScopes relit le
+// sous-type pour retrouver la valeur d'origine, donc le texte d'un « null » n'a aucune
+// importance et le champ reste vide.
+//
+// Tout autre sous-type est relu par son TEXTE, et buildScopes lui applique un trim() avant de
+// jeter la valeur restee vide : un scalaire dont le texte ne survit pas a ce trim revient dans
+// le formulaire mais pas dans le token regenere. La perte est silencieuse des deux cotes, et
+// quand elle emporte le dernier filtre du scope, celui-ci retombe en simple chaine, donc en
+// blob SANS aucune contrainte de corps, sous le bandeau vert d'une restauration fidele.
+function displayScalar(type: string, value: unknown): ScalarDisplay {
+  const subType = displaySubType(type, value);
+  if (subType === null) return { ok: false, reason: "non representable" };
+  const text = value === null ? "" : String(value);
+  if (subType === "null") return { ok: true, subType, text };
+  if (!text || text !== text.trim()) {
+    return { ok: false, reason: "vide ou bordee d'espaces" };
+  }
+  return { ok: true, subType, text };
 }
 
 // Une valeur de query est toujours une chaine, y compris sous « not » et dans un « and » :
@@ -184,9 +202,9 @@ function restoreAndCondition(
     if (!isSerializedValue(raw) || PLAIN_VALUE_TYPES.indexOf(raw.type) === -1) {
       return { ok: false, reason: "exclusion imbriquee non representable" };
     }
-    const subType = displaySubType(raw.type, raw.value);
-    if (subType === null) {
-      return { ok: false, reason: "valeur exclue non representable dans un ET" };
+    const scalar = displayScalar(raw.type, raw.value);
+    if (!scalar.ok) {
+      return { ok: false, reason: `valeur exclue ${scalar.reason} dans un ET` };
     }
     return {
       ok: true,
@@ -196,25 +214,25 @@ function restoreAndCondition(
         value: "",
         valueSubType: "text",
         notInnerType: raw.type,
-        notInnerSubType: subType,
-        notInnerValue: scalarText(raw.value),
+        notInnerSubType: scalar.subType,
+        notInnerValue: scalar.text,
       },
     };
   }
   if (PLAIN_VALUE_TYPES.indexOf(sub.type) === -1) {
     return { ok: false, reason: `condition « ${sub.type} » non representable dans un ET` };
   }
-  const subType = displaySubType(sub.type, sub.value);
-  if (subType === null) {
-    return { ok: false, reason: "valeur non representable dans un ET" };
+  const scalar = displayScalar(sub.type, sub.value);
+  if (!scalar.ok) {
+    return { ok: false, reason: `valeur ${scalar.reason} dans un ET` };
   }
   return {
     ok: true,
     condition: {
       id: nextRestoreId++,
       conditionType: sub.type,
-      value: scalarText(sub.value),
-      valueSubType: subType,
+      value: scalar.text,
+      valueSubType: scalar.subType,
       notInnerType: null,
       notInnerSubType: null,
       notInnerValue: null,
@@ -269,12 +287,12 @@ export function restoreBodyFilter(bf: SerializedFilter): BodyFilterRestore {
       if (!isSerializedValue(raw) || PLAIN_VALUE_TYPES.indexOf(raw.type) === -1) {
         return { ok: false, reason: "exclusion non representable" };
       }
-      const subType = displaySubType(raw.type, raw.value);
-      if (subType === null) return { ok: false, reason: "valeur exclue non representable" };
+      const scalar = displayScalar(raw.type, raw.value);
+      if (!scalar.ok) return { ok: false, reason: `valeur exclue ${scalar.reason}` };
       filter.filterType = "not";
       filter.notInnerType = raw.type;
-      filter.notInnerSubType = subType;
-      filter.notInnerValue = scalarText(raw.value);
+      filter.notInnerSubType = scalar.subType;
+      filter.notInnerValue = scalar.text;
       return { ok: true, filter };
     }
     if (!Array.isArray(first.value) || first.value.length === 0) {
@@ -301,10 +319,10 @@ export function restoreBodyFilter(bf: SerializedFilter): BodyFilterRestore {
     if (value.type !== first.type) {
       return { ok: false, reason: "types melanges dans la liste OR" };
     }
-    const subType = displaySubType(value.type, value.value);
-    if (subType === null) return { ok: false, reason: "valeur non representable" };
-    filter.values.push(scalarText(value.value));
-    filter.valueSubTypes.push(subType);
+    const scalar = displayScalar(value.type, value.value);
+    if (!scalar.ok) return { ok: false, reason: `valeur ${scalar.reason}` };
+    filter.values.push(scalar.text);
+    filter.valueSubTypes.push(scalar.subType);
   }
   filter.filterType = first.type;
   return { ok: true, filter };
