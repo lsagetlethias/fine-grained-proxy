@@ -4,7 +4,12 @@ import {
   MAX_IP_FILTERS,
 } from "../../middleware/ip-filter.ts";
 import { assertElement } from "./elements.ts";
-import { firstPrefixAnnouncement, ipFilterRowMessages } from "./ip-filter-rows.ts";
+import {
+  composeIpStatus,
+  firstPrefixAnnouncement,
+  IP_DEGRADED_WARNING,
+  ipFilterRowMessages,
+} from "./ip-filter-rows.ts";
 
 const ERROR_ICON =
   '<svg class="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>';
@@ -75,6 +80,7 @@ export function setupIpFilters(): IpFiltersApi {
   let nextUid = 1;
   let lastStatus = "";
   let filledCount = 0;
+  let pendingWarning: string | null = null;
   let degradedAnnounced = false;
   const countListeners: ((count: number) => void)[] = [];
   const changeListeners: (() => void)[] = [];
@@ -91,8 +97,15 @@ export function setupIpFilters(): IpFiltersApi {
     return row.querySelector<HTMLButtonElement>("[data-ip-remove]")!;
   }
 
-  function announce(message: string): void {
-    status.textContent = message === lastStatus ? message + "​" : message;
+  // Une seule ecriture par evenement, d'ou la composition avec l'avertissement de degradation
+  // mis en attente par syncSeverity() : deux ecritures dans cette region aria-atomic et la
+  // premiere n'est jamais restituee. Passer null ne fait que poser cet avertissement, pour les
+  // chemins qui modifient la liste sans avoir de phrase a eux.
+  function announce(message: string | null): void {
+    const text = composeIpStatus(message, pendingWarning);
+    pendingWarning = null;
+    if (text === null) return;
+    status.textContent = text === lastStatus ? text + "​" : text;
     lastStatus = status.textContent;
   }
 
@@ -130,13 +143,12 @@ export function setupIpFilters(): IpFiltersApi {
     }
 
     // Une seule annonce, a la transition qui compte : le bloc n'a ni role alert ni
-    // aria-live, sinon il se repeterait a chaque bascule de severite.
+    // aria-live, sinon il se repeterait a chaque bascule de severite. Mise en attente et non
+    // ecrite : l'action qui provoque cette transition a presque toujours sa propre phrase a
+    // dire sur le meme evenement, et c'est announce() qui compose les deux.
     if (danger && !degradedAnnounced) {
       degradedAnnounced = true;
-      announce(
-        "Attention : cette instance refusera les requêtes de ce blob. Le refus vient de la " +
-          "configuration de l'instance, pas de votre blob. Voir l'avertissement en haut de la section.",
-      );
+      pendingWarning = IP_DEGRADED_WARNING;
     }
     if (!danger) degradedAnnounced = false;
 
@@ -258,15 +270,16 @@ export function setupIpFilters(): IpFiltersApi {
     field.addEventListener("blur", () => {
       applyMessages();
       renumber();
+      announce(null);
     });
     field.addEventListener("input", () => {
       const before = filledCount;
       syncAddButtons();
       syncSeverity();
       // Seulement sur le chemin de la frappe : les boutons d'ajout et la restauration posent
-      // des lignes deja remplies et portent leur propre annonce.
-      const message = firstPrefixAnnouncement(before, filledCount);
-      if (message !== null) announce(message);
+      // des lignes deja remplies et portent leur propre annonce. L'appel est inconditionnel,
+      // c'est lui qui pose l'avertissement de degradation quand il n'y a rien d'autre a dire.
+      announce(firstPrefixAnnouncement(before, filledCount));
     });
     removeButton(row).addEventListener("click", () => removeRow(row));
   }
@@ -383,6 +396,9 @@ export function setupIpFilters(): IpFiltersApi {
       // generation (AC-68.5), et la detection de doublon a besoin des voisines deja posees.
       applyMessages();
       renumber();
+      // Une restauration n'a pas de phrase a elle, mais elle doit porter l'avertissement de
+      // degradation quand elle apporte la premiere ligne d'une page degradee (spec 7.6).
+      announce(null);
       return null;
     },
     validate: validateAll,

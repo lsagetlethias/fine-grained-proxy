@@ -37,6 +37,22 @@ export function ipFilterIssueMessage(issue: IpFilterIssue): string {
 
 // Le message de chaque ligne, null quand elle est utilisable. Seule la seconde occurrence d'un
 // doublon porte le message : la premiere est celle qui reste quand l'auteur corrige.
+// La phrase que la spec UI (section 7.6) exige a la transition « page degradee, et la liste
+// passe de zero a au moins un prefixe ».
+export const IP_DEGRADED_WARNING =
+  "Attention : cette instance refusera les requêtes de ce blob. Le refus vient de la " +
+  "configuration de l'instance, pas de votre blob. Voir l'avertissement en haut de la section.";
+
+// #ip-filters-status est aria-atomic : une seconde ecriture dans le meme traitement d'evenement
+// efface la premiere avant qu'elle soit restituee. Les deux phrases ne peuvent donc pas partir
+// en deux ecritures, et c'est l'avertissement ci-dessus qui disparaissait, celui-la meme que la
+// spec exige. L'action d'abord, l'avertissement ensuite : il est la consequence de l'action.
+export function composeIpStatus(message: string | null, warning: string | null): string | null {
+  if (message === null) return warning;
+  if (warning === null) return message;
+  return `${message} ${warning}`;
+}
+
 // Le badge passe de « Aucune restriction » a « 1 prefixe » sans qu'aucune annonce ne
 // l'accompagne : syncSeverity() ne parle que de l'etat degrade. La transition et non le
 // decompte, sinon la meme phrase part a chaque caractere frappe.
