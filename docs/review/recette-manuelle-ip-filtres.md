@@ -76,7 +76,7 @@ Une configuration partagee ou importee portant plus de `MAX_IP_FILTERS` (16) pre
 
 ```
 (async () => {
-  const config = { target: "https://api.example.com", auth: "test", scopes: ["GET:/v1/*"], ttl: 86400,
+  const config = { target: "https://api.example.com", auth: "bearer", scopes: ["GET:/v1/*"], ttl: 86400,
     ipFilters: Array.from({ length: 17 }, (_, i) => `10.0.${i}.0/24`) };
   const gz = new Blob([JSON.stringify(config)]).stream().pipeThrough(new CompressionStream("gzip"));
   const bytes = new Uint8Array(await new Response(gz).arrayBuffer());
@@ -115,7 +115,7 @@ Copier l'URL affichee et l'ouvrir dans un nouvel onglet.
 
 ```
 (async () => {
-  const config = { target: "https://api.example.com", auth: "test", ttl: 86400,
+  const config = { target: "https://api.example.com", auth: "bearer", ttl: 86400,
     scopes: [{ methods: ["GET"], pattern: "/v1/*",
       queryFilters: [{ param: "status", values: [{ type: "any", value: "open" }, { type: "regex", value: "clo.*" }] }] }],
     ipFilters: ["198.51.100.0/24"] };
