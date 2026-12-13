@@ -1,0 +1,9 @@
+# Qui a le droit d'executer ses scripts d'installation. pnpm 11 ne lit plus ce reglage
+# dans le champ "pnpm" de package.json, ou il se laissait ignorer en silence, et il exige
+# desormais un verdict nomme pour chaque paquet qui en demande : sans cela l'installation
+# echoue au lieu d'avertir.
+allowBuilds:
+  esbuild: true
+  # Dependance de watch de tailwindcss, qui compile un binaire natif. Son script n'a jamais
+  # ete autorise ici et le build CSS n'en a pas besoin.
+  "@parcel/watcher": false

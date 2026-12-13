@@ -7,8 +7,7 @@ type InlineNode =
   | { type: "link"; href: string; children: InlineNode[] };
 
 type Block =
-  | { type: "section"; date: string; items: InlineNode[][] }
-  | { type: "raw"; value: string };
+  { type: "section"; date: string; items: InlineNode[][] } | { type: "raw"; value: string };
 
 const LINK_HREF_RE = /^(?:\/[^\s]*|https?:\/\/[^\s<>"']+)$/;
 
