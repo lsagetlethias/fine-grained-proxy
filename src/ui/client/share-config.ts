@@ -77,6 +77,10 @@ function scopeToLine(scope: unknown): string {
 
 const DEFAULT_TITLE = "FGP (Fine-Grained Proxy)";
 
+// Les deux controles du <details> qui modifient reellement la liste d'origines. Le bouton de
+// suppression d'une ligne n'existe pas au chargement, d'ou l'attribut plutot qu'un identifiant.
+const IP_LIST_MUTATION_CONTROLS = "#btn-add-ip-filter, [data-ip-remove]";
+
 function updateTitle(name?: string): void {
   document.title = name ? `${name} : ${DEFAULT_TITLE}` : DEFAULT_TITLE;
 }
@@ -272,11 +276,23 @@ export function setupShareConfig(
 
   // Les boutons de la liste d'origines ecrivent la valeur des lignes par script : leur mutation
   // arrive par ipFilters.onChange, qui ne porte aucun evenement a trier. Le clic, lui, est bien
-  // un geste de l'utilisateur, et c'est a ce titre qu'il autorise le rejeu. Les deux boutons de
-  // suggestion vivent hors du <details>, d'ou les trois racines.
-  for (const id of ["ip-filters-details", "btn-ip-add-single", "btn-ip-add-enclosing"]) {
+  // un geste de l'utilisateur, et c'est a ce titre qu'il autorise le rejeu. Ces deux-la sont
+  // eux-memes le controle qui modifie, et ils vivent hors du <details>.
+  for (const id of ["btn-ip-add-single", "btn-ip-add-enclosing"]) {
     const el = document.getElementById(id);
     if (el) el.addEventListener("click", markIfTrusted);
+  }
+
+  // Dans le <details>, le clic est trie sur sa cible : ajouter une ligne et en supprimer une
+  // sont des modifications, deplier le panneau n'en est pas une. L'ecoute du conteneur entier
+  // captait aussi le <summary>, et le lien se reencodait alors pour rien.
+  const ipDetails = document.getElementById("ip-filters-details");
+  if (ipDetails) {
+    ipDetails.addEventListener("click", (event) => {
+      if (!event.isTrusted) return;
+      const target = event.target as Element | null;
+      if (target?.closest(IP_LIST_MUTATION_CONTROLS)) init = shareInitTouch(init);
+    });
   }
 
   // Les trois presets remplacent la configuration entiere au lieu de la modifier, et leur clic
