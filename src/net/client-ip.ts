@@ -20,9 +20,11 @@ import { readEnvInt } from "../env.ts";
 // valeur a deux chiffres ne decrit plus une infrastructure mais une faute de frappe : la plus
 // longue chaine reelle qu'on puisse nommer en compte cinq (CDN, WAF, routeur de plateforme,
 // ingress, sidecar). Le plafond ne rattrape pas la vraie faute, qui est de sur-declarer d'un
-// saut a l'interieur de la plage plausible, et il n'a pas a le faire : les deux directions
-// echouent deja du cote ferme, une liste trop courte comme un en-tete recu a zero saut
-// declare laissant l'origine non etablie, donc hors de tout ipFilters.
+// saut a l'interieur de la plage plausible, et aucune borne ne le pourrait : l'index tombe
+// alors dans la partie gauche de l'en-tete, celle que l'appelant ecrit, donc l'appelant
+// choisit son adresse et franchit le filtre. Seule la declaration exacte ferme cette porte.
+// Sous-declarer, lui, echoue du cote ferme : une liste trop courte comme un en-tete recu a
+// zero saut declare laissent l'origine non etablie, donc hors de tout ipFilters.
 const MAX_TRUSTED_PROXY_HOPS = 16;
 
 // Ne jamais faire confiance a un en-tete de provenance sans savoir combien de sauts amont

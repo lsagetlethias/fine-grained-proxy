@@ -157,7 +157,7 @@ En cas de probleme de cache entre deux builds : `scalingo --app fgp-proxy deploy
 
 Scalingo injecte `PORT`. Le serveur la lit via `readEnv("PORT")`, avec un defaut a 8000. Aucun flag n'est necessaire dans le `Procfile`. Scalingo verifie que le process ecoute sur `$PORT` par un TCP SYN check au deploiement.
 
-La valeur doit etre un entier de 1 a 65535. Scalingo la pose lui-meme : une valeur refusee ecrit un avertissement en console (`[fgp] PORT=... hors plage ou mal forme, ecoute sur 8000`) avant de retomber sur 8000. Sans cet avertissement, le routeur echouerait sur ses health checks devant une instance qui a l'air demarree. En cas de health check qui echoue au deploiement, lire d'abord les logs de demarrage.
+La valeur doit etre un entier de 1 a 65535. Scalingo la pose lui-meme : quand le port reellement lie differe de la valeur posee, un avertissement est ecrit en console (`[fgp] PORT=... hors plage ou mal forme, ecoute sur 8000`) avant le repli sur 8000. La comparaison porte sur la valeur numerique, pas sur chaque refus de forme : `PORT=0x1f40` ou `PORT=" 8000 "` sont refuses mais n'avertissent pas, ils valent deja 8000, et l'avertissement n'existe que pour dire a l'exploitant que l'instance ecoute ailleurs que la ou il la croit. Sans cet avertissement, le routeur echouerait sur ses health checks devant une instance qui a l'air demarree. En cas de health check qui echoue au deploiement, lire d'abord les logs de demarrage.
 
 ### CompressionStream et Web Crypto
 
