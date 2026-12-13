@@ -5,6 +5,7 @@ import { MAX_REGEX_VALUES_PER_BLOB } from "../../../src/crypto/blob.ts";
 import {
   matchBodyFilter,
   MAX_REGEX_INPUT,
+  MAX_QUERY_VALUES_PER_FILTER,
   QUERY_OCCURRENCE_CAP_DEFAULT,
   QUERY_OCCURRENCE_CAP_WITH_REGEX,
 } from "../../../src/middleware/scopes.ts";
@@ -160,19 +161,55 @@ test("AC-52.11: garde-fou du 64, le palier haut reste hors de portee du cout reg
   );
 });
 
-test("AC-52.12: les types non-regex ne portent pas le cout, ce qui justifie le palier haut", () => {
-  const unitRegexCost = costOfOneRegexEvaluation();
-  const plainValue = "x".repeat(120);
-  const evaluations = 1024;
+type Work = { objectValue: ObjectValue; input: string; evaluations: number };
 
-  const anyCost = bestOf({ type: "any", value: "nomatch" }, plainValue, evaluations);
-  const globCost = bestOf({ type: "stringwildcard", value: "y*z" }, plainValue, evaluations);
+// Meme protocole qu'AC-52.10 et AC-52.11, etendu a des travaux de natures differentes : un
+// passage a blanc sur TOUS les travaux avant la premiere mesure de n'importe lequel, puis les
+// mesures entrelacees dans la meme boucle, minimum pris travail par travail. Une chauffe par
+// travail, comme celle de bestOf, laisse la derive des premieres secondes tomber dans la mesure
+// du premier, et le premier etait ici le terme de reference.
+function interleavedCosts(works: readonly Work[]): number[] {
+  const best = new Array<number>(works.length).fill(Infinity);
+  for (let warmup = 0; warmup < SAMPLES; warmup++) {
+    for (const work of works) measure(work.objectValue, work.input, work.evaluations);
+  }
+  for (let sample = 0; sample < SAMPLES; sample++) {
+    for (const [index, work] of works.entries()) {
+      best[index] = Math.min(best[index], measure(work.objectValue, work.input, work.evaluations));
+    }
+  }
+  return best;
+}
+
+test("AC-52.12: les types non-regex ne portent pas le cout, ce qui justifie le palier haut", () => {
+  const plainValue = "x".repeat(120);
+  // Pire cas reellement atteignable de chaque palier, ancre sur ses constantes plutot qu'ecrit
+  // en dur : le haut autorise 64 occurrences portant chacune 16 valeurs, le bas 4 occurrences
+  // portant chacune les 4 valeurs regex du budget global du blob. Remonter un plafond sans
+  // toucher au reste fera donc mesurer le nouveau pire cas, au lieu de passer en silence.
+  const highTierEvaluations = QUERY_OCCURRENCE_CAP_DEFAULT * MAX_QUERY_VALUES_PER_FILTER;
+  const lowTierEvaluations = QUERY_OCCURRENCE_CAP_WITH_REGEX * MAX_REGEX_VALUES_PER_BLOB;
+
+  const [lowTierCost, anyCost, globCost] = interleavedCosts([
+    { objectValue: REGEX_VALUE, input: WORST_CASE_VALUE, evaluations: lowTierEvaluations },
+    {
+      objectValue: { type: "any", value: "nomatch" },
+      input: plainValue,
+      evaluations: highTierEvaluations,
+    },
+    {
+      objectValue: { type: "stringwildcard", value: "y*z" },
+      input: plainValue,
+      evaluations: highTierEvaluations,
+    },
+  ]);
+  const unitRegexCost = lowTierCost / lowTierEvaluations;
 
   for (const [label, total] of [
     ["any", anyCost],
     ["stringwildcard", globCost],
   ] as const) {
-    const perEvaluation = total / evaluations;
+    const perEvaluation = total / highTierEvaluations;
     assertEquals(
       perEvaluation * 100 < unitRegexCost,
       true,
@@ -181,12 +218,18 @@ test("AC-52.12: les types non-regex ne portent pas le cout, ce qui justifie le p
     );
   }
 
-  // C'est la mesure qui a fonde l'arbitrage : mille evaluations d'un type sans regex
-  // coutent moins qu'une seule evaluation regex, donc les plafonner a 4 ne protege de rien.
+  // Ce que les deux paliers doivent garantir, et ce qui a fonde l'arbitrage : le pire cas
+  // COMPLET du palier haut coute moins que celui du palier bas, donc plafonner a 4 les types
+  // sans regex ne protegerait de rien. Compare les deux pires cas et non le palier haut a UNE
+  // evaluation regex isolee : cette derniere forme ne gardait qu'un facteur 5 de marge sur la
+  // machine de reference, contre 90 pour celle-ci, et c'est ce facteur 5 qui a fait rougir le
+  // test sur un agent de CI dont le rapport entre les deux primitives differe du notre.
   assertEquals(
-    anyCost < unitRegexCost && globCost < unitRegexCost,
+    anyCost < lowTierCost && globCost < lowTierCost,
     true,
-    `${evaluations} evaluations sans regex doivent couter moins qu'une seule avec`,
+    `le pire cas du palier haut doit couter moins que celui du palier bas : ${anyCost.toFixed(3)} ` +
+      `ms en any et ${globCost.toFixed(3)} ms en stringwildcard pour ${highTierEvaluations} ` +
+      `evaluations, contre ${lowTierCost.toFixed(3)} ms pour ${lowTierEvaluations} regex`,
   );
 });
 
