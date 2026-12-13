@@ -1,11 +1,12 @@
 import { test } from "node:test";
 
-import { assertEquals } from "../../_assert.ts";
+import { assertEquals, assertStringIncludes } from "../../_assert.ts";
 import { restoreQueryFilter, restoreScopeFilters } from "../../../src/ui/client/restore-filters.ts";
 import { buildScopes } from "../../../src/ui/client/build-scopes.ts";
 import type {
   ScopeFiltersData,
   ScopeWithFilters,
+  SerializedFilter,
   SerializedQueryFilter,
 } from "../../../src/ui/client/types.ts";
 
@@ -165,4 +166,167 @@ test("un scope v5 importe garde ses queryFilters au lieu de les perdre", () => {
   );
   assertEquals(data.queryFiltersData[SCOPE]?.length, 1);
   assertEquals(data.queryFiltersData[SCOPE][0].param, "status");
+});
+
+// --- Axe corps ---
+//
+// Le meme critere que pour l'axe query, et il n'y etait pas applique : la traduction des
+// filtres de corps n'avait aucun chemin d'echec, donc « unsupported » ne portait jamais rien
+// d'eux. Un lien dont un filtre de corps etait degrade passait sous le bandeau vert, et la
+// garde de partage, qui lit ce rapport, autorisait la reecriture du lien.
+
+function scopeWithBody(bodyFilters: SerializedFilter[]): unknown {
+  return { methods: ["GET"], pattern: "/v1/items", bodyFilters };
+}
+
+function bodyRoundTrip(bodyFilters: SerializedFilter[]): SerializedFilter[] | undefined {
+  const data = emptyData();
+  const report = restoreScopeFilters([scopeWithBody(bodyFilters)], data);
+  assertEquals(report.unsupported, []);
+  const built = buildScopes(SCOPE, data);
+  assertEquals(built.errors, []);
+  const entry = built.scopes.find((s): s is ScopeWithFilters => typeof s !== "string");
+  return entry?.bodyFilters;
+}
+
+function bodyRefusal(bodyFilters: SerializedFilter[]): string[] {
+  const data = emptyData();
+  const report = restoreScopeFilters([scopeWithBody(bodyFilters)], data);
+  // Nomme ET absent du formulaire : l'afficher degrade est exactement le defaut corrige.
+  assertEquals(data.bodyFiltersData, {});
+  return report.unsupported;
+}
+
+// Les valeurs OR suivantes n'etaient accumulees que sous le type « any » : deux motifs
+// revenaient reduits au premier, donc un filtre plus permissif que celui qui avait ete partage.
+test("aller-retour : liste OR de plusieurs motifs", () => {
+  const filters: SerializedFilter[] = [
+    {
+      objectPath: "name",
+      objectValue: [
+        { type: "regex", value: "^a" },
+        { type: "regex", value: "^b" },
+      ],
+    },
+  ];
+  assertEquals(bodyRoundTrip(filters), filters);
+});
+
+// Le « not » imbrique dans un « ET » : ses trois champs etaient mis a null et sa valeur passee
+// par String(), alors que le panneau sait parfaitement l'afficher.
+test("aller-retour : conjonction portant une exclusion", () => {
+  const filters: SerializedFilter[] = [
+    {
+      objectPath: "env",
+      objectValue: [
+        {
+          type: "and",
+          value: [
+            { type: "stringwildcard", value: "prod-*" },
+            { type: "not", value: { type: "any", value: "prod-eu" } },
+          ],
+        },
+      ],
+    },
+  ];
+  assertEquals(bodyRoundTrip(filters), filters);
+});
+
+// Le sous-type sous une exclusion etait fige a « text », donc un nombre exclu revenait en
+// chaine : « 3 » et 3 ne sont pas la meme contrainte pour le filtre « any », qui compare le
+// type JSON.
+test("aller-retour : les scalaires gardent leur type JSON, exclusion comprise", () => {
+  const filters: SerializedFilter[] = [
+    { objectPath: "retries", objectValue: [{ type: "not", value: { type: "any", value: 3 } }] },
+    {
+      objectPath: "flags",
+      objectValue: [
+        { type: "any", value: true },
+        { type: "any", value: null },
+        { type: "any", value: 1.5 },
+      ],
+    },
+  ];
+  assertEquals(bodyRoundTrip(filters), filters);
+});
+
+test("aller-retour : wildcard et exclusion de motif", () => {
+  const filters: SerializedFilter[] = [
+    { objectPath: "meta", objectValue: [{ type: "wildcard", value: "*" }] },
+    {
+      objectPath: "ref",
+      objectValue: [{ type: "not", value: { type: "stringwildcard", value: "tmp-*" } }],
+    },
+  ];
+  assertEquals(bodyRoundTrip(filters), filters);
+});
+
+// Le repli final reecrivait TOUT type inconnu en stringwildcard, en gardant sa valeur : le
+// formulaire affirmait alors une contrainte que le blob ne portait pas.
+test("un type inconnu est nomme au lieu de devenir un motif", () => {
+  const refusals = bodyRefusal([{ objectPath: "size", objectValue: [{ type: "gt", value: 10 }] }]);
+  assertEquals(refusals.length, 1);
+  assertStringIncludes(refusals[0], "filtre de corps « size »");
+  assertStringIncludes(refusals[0], "type « gt » inconnu");
+});
+
+// L'exclusion d'une forme composite : String() la reduisait a « [object Object] », que la
+// regeneration renvoyait comme valeur exclue.
+test("une exclusion composite est nommee au lieu d'etre reduite", () => {
+  const refusals = bodyRefusal([
+    {
+      objectPath: "env",
+      objectValue: [{ type: "not", value: { type: "and", value: [{ type: "any", value: "a" }] } }],
+    },
+  ]);
+  assertEquals(refusals.length, 1);
+  assertStringIncludes(refusals[0], "exclusion non representable");
+});
+
+test("un melange de types dans la liste OR est refuse, comme sur l'axe query", () => {
+  const refusals = bodyRefusal([
+    {
+      objectPath: "status",
+      objectValue: [
+        { type: "any", value: "open" },
+        { type: "regex", value: "clo.*" },
+      ],
+    },
+  ]);
+  assertEquals(refusals.length, 1);
+  assertStringIncludes(refusals[0], "types melanges");
+});
+
+// Le formulaire ne porte qu'une de ces formes par filtre : les valeurs qui la suivent
+// n'auraient nulle part ou s'afficher.
+test("une forme unique combinee a d'autres valeurs OR est refusee", () => {
+  const refusals = bodyRefusal([
+    {
+      objectPath: "meta",
+      objectValue: [
+        { type: "wildcard", value: "*" },
+        { type: "any", value: "x" },
+      ],
+    },
+  ]);
+  assertEquals(refusals.length, 1);
+  assertStringIncludes(refusals[0], "combine a d'autres valeurs OR");
+});
+
+// Le serveur refuse deja un « any » non scalaire, mais un lien de partage n'est pas un blob :
+// il porte le JSON qu'on y a mis.
+test("une valeur non scalaire est refusee au lieu de devenir [object Object]", () => {
+  const refusals = bodyRefusal([
+    { objectPath: "payload", objectValue: [{ type: "any", value: { a: 1 } }] },
+  ]);
+  assertEquals(refusals.length, 1);
+  assertStringIncludes(refusals[0], "valeur non representable");
+});
+
+test("un filtre sans chemin ou sans valeur est nomme au lieu d'etre saute", () => {
+  assertEquals(
+    bodyRefusal([{ objectPath: "", objectValue: [{ type: "any", value: "x" }] }]).length,
+    1,
+  );
+  assertEquals(bodyRefusal([{ objectPath: "a", objectValue: [] }]).length, 1);
 });
