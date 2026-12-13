@@ -71,9 +71,9 @@ L'erreur est un `403` de code `ip_forbidden`, avec `X-FGP-Source: proxy` et la s
 
 L'adresse du pair n'est jointe au message **que si elle est publique**. Derrière le routeur d'un hébergeur elle est privée, et la livrer apprendrait à un appelant anonyme l'adressage interne de l'infrastructure, précisément dans le cas que la feature cible. `classifyLiteralHost` de `src/net/egress.ts` tranche cette question sans DNS.
 
-La route proxy n'est pas documentée dans l'OpenAPI, donc son code d'erreur vit dans `docs/specs.md` et dans `/llms.txt`. `/logs/stream` **déclare** une route OpenAPI dont le `StreamErrorSchema` est une énumération fermée, et l'extension du contrôle au stream décidée en D10 crée l'obligation d'y ajouter `ip_forbidden` : sans cela la route rendrait un corps que son propre schéma déclare invalide, et rien ne le signalerait.
+La route proxy n'est pas documentée dans l'OpenAPI, donc son code d'erreur vit dans `docs/specs.md` et dans `/llms.txt`. Il en va de même pour `/logs/stream` : aucune route `/logs*` ne figure dans `/api/openapi.json`, seule `/logs/health` est déclarée dans le registre de `logsRoutes`, que `doc()` ne publie pas. L'extension du contrôle au stream décidée en D10 crée l'obligation de déclarer `ip_forbidden` parmi ses codes d'erreur : elle est tenue par le type `StreamErrorCode` de `src/routes/logs.tsx`, qui refuse à la compilation un code non listé, et le corps réellement servi est vérifié par un test.
 
-Cette déclaration n'est pourtant lue par aucun consommateur. `registerPath` alimente le registre de `logsRoutes`, alors que la spec servie est celle de `uiRoutes`, le seul registre que `doc()` publie : aucune route `/logs*` ne figure dans `/api/openapi.json`. L'obligation ci-dessus tient quand même, puisqu'elle porte sur la justesse du schéma et non sur sa diffusion. Le défaut est antérieur à cet axe, et le corriger publierait aussi `/logs/health`, donc élargirait le contrat public : cela se décide pour soi-même et pas ici.
+*Note de relecture :* cet ADR décrivait à l'origine un `StreamErrorSchema` Zod et une route déclarée par `registerPath`, que personne ne publiait. Ces déclarations ont été retirées au profit du type, et publier le stream aurait révélé la feature sur une instance qui l'a coupée par son kill switch. La décision elle-même n'a pas changé.
 
 ### D8. Plafond à 16 préfixes, vérifié en double
 

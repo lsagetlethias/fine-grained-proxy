@@ -1923,7 +1923,7 @@ Un consommateur qui reçoit une valeur hors de ces quatre doit ne rien prescrire
 
 Toutes les erreurs portent `X-FGP-Source: proxy`.
 
-`/logs/stream` déclare un schéma d'erreur dont l'enum contient `ip_forbidden`, avec les autres codes de la table ci-dessus. Ce schéma appartient au registre de `logsRoutes`, alors que `/api/openapi.json` publie celui de `uiRoutes` : la route n'y figure pas, et le code d'erreur se lit ici et dans `/llms.txt` (ADR-0012 D7).
+`/logs/stream` n'est pas documentée dans l'OpenAPI, comme la route proxy : son contrat, `ip_forbidden` compris, se lit ici et dans `/llms.txt` (ADR-0012 D7). Les codes d'erreur de la route sont contraints par le type `StreamErrorCode` de `src/routes/logs.tsx`, pas par un schéma publié : un code qui n'y figure pas ne compile pas.
 
 **Query string** :
 - `since=<ts>` (optionnel) : timestamp en millisecondes, integer positif. Le serveur flush depuis le ring buffer uniquement les entries avec `ts > since`, puis bascule en stream live. Sans `since`, le serveur flush tout le buffer courant. Si `since` est présent mais non parsable → 400 `invalid_request`.
