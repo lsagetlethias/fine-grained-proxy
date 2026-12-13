@@ -4,6 +4,7 @@ import type {
   QueryAndCondition,
   QueryFilterData,
   ScopeFiltersData,
+  SerializedFilter,
   SerializedFilterValue,
   SerializedQueryFilter,
 } from "./types.ts";
@@ -14,53 +15,27 @@ let nextRestoreId = 9000;
 // Le modele de l'UI porte UN type par filtre et une liste de valeurs : tout ce qui sort de
 // cette forme n'est pas representable, et le taire produirait un formulaire qui affirme une
 // contrainte differente de celle du blob qu'on vient d'importer.
-const PLAIN_QUERY_TYPES = ["any", "regex", "stringwildcard"];
+//
+// Les deux axes ont exactement ce vocabulaire : les quatre selects du panneau de corps
+// (body-filters.ts) n'offrent pas d'autre type imbriquable que ces trois-la.
+const PLAIN_VALUE_TYPES = ["any", "regex", "stringwildcard"];
 
-function deserializeFilterValue(ov: SerializedFilterValue): Partial<FilterData> {
-  if (ov.type === "wildcard") {
-    return { filterType: "wildcard", values: [], valueSubTypes: [] };
-  }
-  if (ov.type === "not") {
-    const inner = ov.value as SerializedFilterValue;
-    return {
-      filterType: "not",
-      values: [],
-      valueSubTypes: [],
-      notInnerType: inner.type,
-      notInnerSubType: typeof inner.value === "string" ? "text" : "text",
-      notInnerValue: inner.value != null ? String(inner.value) : "",
-    };
-  }
-  if (ov.type === "and") {
-    const subs = ov.value as SerializedFilterValue[];
-    const andConditions: AndCondition[] = subs.map((sub) => ({
-      id: nextRestoreId++,
-      conditionType: sub.type,
-      value: sub.value != null ? String(sub.value) : "",
-      valueSubType: "text",
-      notInnerType: null,
-      notInnerSubType: null,
-      notInnerValue: null,
-    }));
-    return { filterType: "and", values: [], valueSubTypes: [], andConditions };
-  }
-  if (ov.type === "any") {
-    const val = ov.value;
-    let subType = "text";
-    if (val === null) subType = "null";
-    else if (typeof val === "boolean") subType = "boolean";
-    else if (typeof val === "number") subType = "number";
-    return {
-      filterType: "any",
-      values: [val != null ? String(val) : ""],
-      valueSubTypes: [subType],
-    };
-  }
-  return {
-    filterType: ov.type === "regex" ? "regex" : "stringwildcard",
-    values: [ov.value != null ? String(ov.value) : ""],
-    valueSubTypes: ["text"],
-  };
+// Le sous-type que le formulaire affiche a cote d'une valeur, et null quand il ne sait pas
+// l'ecrire. Son modele ne porte qu'une chaine et son sous-type : un objet ou un tableau n'y
+// entre pas, et String() en ferait un « [object Object] » que la regeneration enverrait comme
+// contrainte. Un motif, lui, n'accepte qu'une chaine, c'est tout ce que le panneau en fait.
+function displaySubType(type: string, value: unknown): string | null {
+  if (type !== "any") return typeof value === "string" ? "text" : null;
+  if (value === null) return "null";
+  if (typeof value === "boolean") return "boolean";
+  if (typeof value === "number") return "number";
+  return typeof value === "string" ? "text" : null;
+}
+
+// Le texte affiche pour un scalaire. buildScopes relit le sous-type pour retrouver la valeur
+// d'origine, donc le texte d'un « null » n'a aucune importance et le champ reste vide.
+function scalarText(value: unknown): string {
+  return value === null ? "" : String(value);
 }
 
 // Une valeur de query est toujours une chaine, y compris sous « not » et dans un « and » :
@@ -90,7 +65,7 @@ function restoreAndConditions(
     if (!isSerializedValue(sub)) return { ok: false, reason: "condition « ET » illisible" };
     if (sub.type === "not") {
       const raw = sub.value;
-      if (!isSerializedValue(raw) || PLAIN_QUERY_TYPES.indexOf(raw.type) === -1) {
+      if (!isSerializedValue(raw) || PLAIN_VALUE_TYPES.indexOf(raw.type) === -1) {
         return { ok: false, reason: "exclusion imbriquee non representable" };
       }
       const inner = deserializeQueryValue(raw);
@@ -103,7 +78,7 @@ function restoreAndConditions(
       });
       continue;
     }
-    if (sub.type !== "wildcard" && PLAIN_QUERY_TYPES.indexOf(sub.type) === -1) {
+    if (sub.type !== "wildcard" && PLAIN_VALUE_TYPES.indexOf(sub.type) === -1) {
       return { ok: false, reason: `condition « ${sub.type} » non representable dans un ET` };
     }
     const plain = deserializeQueryValue(sub);
@@ -152,7 +127,7 @@ export function restoreQueryFilter(sqf: SerializedQueryFilter): QueryFilterResto
     }
     if (first.type === "not") {
       const raw = first.value;
-      if (!isSerializedValue(raw) || PLAIN_QUERY_TYPES.indexOf(raw.type) === -1) {
+      if (!isSerializedValue(raw) || PLAIN_VALUE_TYPES.indexOf(raw.type) === -1) {
         return { ok: false, reason: "exclusion non representable" };
       }
       const inner = deserializeQueryValue(raw);
@@ -168,7 +143,7 @@ export function restoreQueryFilter(sqf: SerializedQueryFilter): QueryFilterResto
     return { ok: true, filter };
   }
 
-  if (PLAIN_QUERY_TYPES.indexOf(first.type) === -1) {
+  if (PLAIN_VALUE_TYPES.indexOf(first.type) === -1) {
     return { ok: false, reason: `type « ${first.type} » inconnu` };
   }
   // Le formulaire porte UN type pour toute la liste OR : un melange de types se serait
@@ -178,6 +153,158 @@ export function restoreQueryFilter(sqf: SerializedQueryFilter): QueryFilterResto
       return { ok: false, reason: "types melanges dans la liste OR" };
     }
     filter.values.push(value.value != null ? String(value.value) : "");
+  }
+  filter.filterType = first.type;
+  return { ok: true, filter };
+}
+
+export type BodyFilterRestore =
+  | { ok: true; filter: FilterData }
+  | { ok: false; reason: string };
+
+function restoreAndCondition(
+  sub: SerializedFilterValue,
+): { ok: true; condition: AndCondition } | { ok: false; reason: string } {
+  if (sub.type === "wildcard") {
+    return {
+      ok: true,
+      condition: {
+        id: nextRestoreId++,
+        conditionType: "wildcard",
+        value: "",
+        valueSubType: "text",
+        notInnerType: null,
+        notInnerSubType: null,
+        notInnerValue: null,
+      },
+    };
+  }
+  if (sub.type === "not") {
+    const raw = sub.value;
+    if (!isSerializedValue(raw) || PLAIN_VALUE_TYPES.indexOf(raw.type) === -1) {
+      return { ok: false, reason: "exclusion imbriquee non representable" };
+    }
+    const subType = displaySubType(raw.type, raw.value);
+    if (subType === null) {
+      return { ok: false, reason: "valeur exclue non representable dans un ET" };
+    }
+    return {
+      ok: true,
+      condition: {
+        id: nextRestoreId++,
+        conditionType: "not",
+        value: "",
+        valueSubType: "text",
+        notInnerType: raw.type,
+        notInnerSubType: subType,
+        notInnerValue: scalarText(raw.value),
+      },
+    };
+  }
+  if (PLAIN_VALUE_TYPES.indexOf(sub.type) === -1) {
+    return { ok: false, reason: `condition « ${sub.type} » non representable dans un ET` };
+  }
+  const subType = displaySubType(sub.type, sub.value);
+  if (subType === null) {
+    return { ok: false, reason: "valeur non representable dans un ET" };
+  }
+  return {
+    ok: true,
+    condition: {
+      id: nextRestoreId++,
+      conditionType: sub.type,
+      value: scalarText(sub.value),
+      valueSubType: subType,
+      notInnerType: null,
+      notInnerSubType: null,
+      notInnerValue: null,
+    },
+  };
+}
+
+// Le pendant de restoreQueryFilter pour l'axe corps, et il n'existait pas : la restauration
+// degradait en silence, la ou le principe en tete de ce fichier est le meme pour les deux axes.
+// Trois pertes en sortaient. Un « not » dont la valeur interne est composite, reduite par
+// String() a « [object Object] ». Un « and » portant un « not », dont les champs internes
+// etaient mis a null. Et le repli final, qui reecrivait TOUT type inconnu en stringwildcard.
+// Deux autres ne venaient pas du traducteur mais de son appelant : les valeurs OR suivantes
+// etaient jetees des que le premier type n'etait pas « any », et un melange de types etait
+// reaffiche sous celui du premier.
+//
+// Ce qui est representable est defini par ce que buildScopes sait reemettre, pas par ce que le
+// traducteur sait lire : un filtre qui ne revient pas a l'identique ment sur le token qu'il va
+// regenerer, et c'est la seule question qui compte ici.
+export function restoreBodyFilter(bf: SerializedFilter): BodyFilterRestore {
+  const objectPath = typeof bf.objectPath === "string" ? bf.objectPath.trim() : "";
+  if (!objectPath) return { ok: false, reason: "filtre sans chemin" };
+  if (!Array.isArray(bf.objectValue) || bf.objectValue.length === 0) {
+    return { ok: false, reason: "filtre sans valeur" };
+  }
+  if (!bf.objectValue.every(isSerializedValue)) {
+    return { ok: false, reason: "valeur illisible" };
+  }
+
+  const filter: FilterData = {
+    id: nextRestoreId++,
+    objectPath,
+    filterType: "any",
+    values: [],
+    valueSubTypes: [],
+  };
+
+  const first = bf.objectValue[0];
+
+  if (first.type === "wildcard" || first.type === "not" || first.type === "and") {
+    // Le formulaire ne porte qu'une de ces formes par filtre : les valeurs OR qui la suivent
+    // n'ont nulle part ou s'afficher et disparaitraient de la regeneration.
+    if (bf.objectValue.length > 1) {
+      return { ok: false, reason: `« ${first.type} » combine a d'autres valeurs OR` };
+    }
+    if (first.type === "wildcard") {
+      filter.filterType = "wildcard";
+      return { ok: true, filter };
+    }
+    if (first.type === "not") {
+      const raw = first.value;
+      if (!isSerializedValue(raw) || PLAIN_VALUE_TYPES.indexOf(raw.type) === -1) {
+        return { ok: false, reason: "exclusion non representable" };
+      }
+      const subType = displaySubType(raw.type, raw.value);
+      if (subType === null) return { ok: false, reason: "valeur exclue non representable" };
+      filter.filterType = "not";
+      filter.notInnerType = raw.type;
+      filter.notInnerSubType = subType;
+      filter.notInnerValue = scalarText(raw.value);
+      return { ok: true, filter };
+    }
+    if (!Array.isArray(first.value) || first.value.length === 0) {
+      return { ok: false, reason: "condition « ET » vide" };
+    }
+    const conditions: AndCondition[] = [];
+    for (const sub of first.value) {
+      if (!isSerializedValue(sub)) return { ok: false, reason: "condition « ET » illisible" };
+      const restored = restoreAndCondition(sub);
+      if (!restored.ok) return { ok: false, reason: restored.reason };
+      conditions.push(restored.condition);
+    }
+    filter.filterType = "and";
+    filter.andConditions = conditions;
+    return { ok: true, filter };
+  }
+
+  if (PLAIN_VALUE_TYPES.indexOf(first.type) === -1) {
+    return { ok: false, reason: `type « ${first.type} » inconnu` };
+  }
+  // Le formulaire porte UN type pour toute la liste OR, comme sur l'axe query : un melange se
+  // serait reaffiche sous le type du premier, en changeant le sens de toutes les autres.
+  for (const value of bf.objectValue) {
+    if (value.type !== first.type) {
+      return { ok: false, reason: "types melanges dans la liste OR" };
+    }
+    const subType = displaySubType(value.type, value.value);
+    if (subType === null) return { ok: false, reason: "valeur non representable" };
+    filter.values.push(scalarText(value.value));
+    filter.valueSubTypes.push(subType);
   }
   filter.filterType = first.type;
   return { ok: true, filter };
@@ -202,7 +329,7 @@ export function restoreScopeFilters(
     const entry = scope as {
       methods?: string[];
       pattern?: string;
-      bodyFilters?: { objectPath: string; objectValue: SerializedFilterValue[] }[];
+      bodyFilters?: SerializedFilter[];
       queryFilters?: SerializedQueryFilter[];
     };
     if (!entry.methods || !entry.pattern) continue;
@@ -224,38 +351,21 @@ export function restoreScopeFilters(
 
     if (!entry.bodyFilters?.length) continue;
 
-    const scopeKey = scopeKeyBase;
     const filters: FilterData[] = [];
-
     for (const bf of entry.bodyFilters) {
-      if (bf.objectValue.length === 0) continue;
-      const first = bf.objectValue[0];
-      const partial = deserializeFilterValue(first);
-      const filter: FilterData = {
-        id: nextRestoreId++,
-        objectPath: bf.objectPath,
-        filterType: partial.filterType ?? "any",
-        values: partial.values ?? [],
-        valueSubTypes: partial.valueSubTypes ?? [],
-        notInnerType: partial.notInnerType,
-        notInnerSubType: partial.notInnerSubType,
-        notInnerValue: partial.notInnerValue,
-        andConditions: partial.andConditions,
-      };
-
-      if (bf.objectValue.length > 1 && filter.filterType === "any") {
-        for (let i = 1; i < bf.objectValue.length; i++) {
-          const extra = deserializeFilterValue(bf.objectValue[i]);
-          if (extra.values) filter.values.push(...extra.values);
-          if (extra.valueSubTypes) filter.valueSubTypes.push(...extra.valueSubTypes);
-        }
+      const result = restoreBodyFilter(bf);
+      if (result.ok) {
+        filters.push(result.filter);
+        continue;
       }
-
-      filters.push(filter);
+      const named = bf && typeof bf.objectPath === "string" && bf.objectPath.trim()
+        ? bf.objectPath.trim()
+        : "?";
+      unsupported.push(`${scopeKeyBase} : filtre de corps « ${named} » (${result.reason})`);
     }
 
     if (filters.length > 0) {
-      bodyFiltersData[scopeKey] = filters;
+      bodyFiltersData[scopeKeyBase] = filters;
     }
   }
 
