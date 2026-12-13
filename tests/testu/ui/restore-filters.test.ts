@@ -2,6 +2,7 @@ import { test } from "node:test";
 
 import { assertEquals, assertStringIncludes } from "../../_assert.ts";
 import { restoreQueryFilter, restoreScopeFilters } from "../../../src/ui/client/restore-filters.ts";
+import type { RestoreReport } from "../../../src/ui/client/restore-filters.ts";
 import { buildScopes } from "../../../src/ui/client/build-scopes.ts";
 import type {
   ScopeFiltersData,
@@ -489,4 +490,55 @@ test("un nom de parametre borde d'espaces est refuse, comme le chemin de corps",
   assertEquals(report.unsupported.length, 1);
   assertStringIncludes(report.unsupported[0], "nom du parametre borde d'espaces");
   assertEquals(data.queryFiltersData, {});
+});
+
+// --- Valeurs non textuelles la ou une chaine est attendue ---
+
+// decodePublicConfig (share.ts) rend le JSON du lien sans validation de schema : tout champ
+// peut arriver d'un autre type. Une methode de chaine appelee dessus levait une TypeError qui
+// interrompait la restauration ENTIERE, le formulaire deja modifie a moitie, et le catch de
+// share-config.ts n'affiche rien. Un refus nomme laisse les entrees suivantes se restaurer,
+// et c'est ce second point que chaque cas verifie.
+function restoreJson(json: string): { report: RestoreReport; data: ScopeFiltersData } {
+  const data = emptyData();
+  const report = restoreScopeFilters(JSON.parse(json) as unknown[], data);
+  return { report, data };
+}
+
+const NEXT_SCOPE = "GET:/v1/other";
+const NEXT_ENTRY =
+  '{"methods": ["GET"], "pattern": "/v1/other", "queryFilters": [{"param": "page", "values": [{"type": "any", "value": "1"}]}]}';
+
+test("un nom de parametre numerique est refuse sans interrompre les entrees suivantes", () => {
+  const { report, data } = restoreJson(
+    `[{"methods": ["GET"], "pattern": "/v1/items", "queryFilters": [{"param": 123, "values": [{"type": "any", "value": "1"}]}]}, ${NEXT_ENTRY}]`,
+  );
+
+  assertEquals(report.unsupported.length, 1);
+  assertStringIncludes(report.unsupported[0], "GET:/v1/items");
+  assertStringIncludes(report.unsupported[0], "nom du parametre non textuel");
+  assertEquals(data.queryFiltersData[SCOPE], undefined);
+  assertEquals(data.queryFiltersData[NEXT_SCOPE][0].param, "page");
+});
+
+test("un chemin de corps numerique est refuse sans interrompre les entrees suivantes", () => {
+  const { report, data } = restoreJson(
+    `[{"methods": ["GET"], "pattern": "/v1/items", "bodyFilters": [{"objectPath": 123, "objectValue": [{"type": "any", "value": "x"}]}]}, ${NEXT_ENTRY}]`,
+  );
+
+  assertEquals(report.unsupported.length, 1);
+  assertStringIncludes(report.unsupported[0], "filtre sans chemin");
+  assertEquals(data.bodyFiltersData[SCOPE], undefined);
+  assertEquals(data.queryFiltersData[NEXT_SCOPE][0].param, "page");
+});
+
+// « methods » precede tout : son join() levait avant qu'une seule entree ne soit lue. L'entree
+// reste sautee comme n'importe quelle entree sans methodes, faute de cle pour la nommer.
+test("un champ methods non tableau ne fait plus tomber la restauration", () => {
+  const { report, data } = restoreJson(
+    `[{"methods": 123, "pattern": "/v1/items", "queryFilters": [{"param": "page", "values": [{"type": "any", "value": "1"}]}]}, ${NEXT_ENTRY}]`,
+  );
+
+  assertEquals(report.unsupported, []);
+  assertEquals(data.queryFiltersData[NEXT_SCOPE][0].param, "page");
 });

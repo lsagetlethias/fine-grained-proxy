@@ -118,6 +118,13 @@ export function restoreQueryFilter(sqf: SerializedQueryFilter): QueryFilterResto
   if (!sqf.param || !Array.isArray(sqf.values) || sqf.values.length === 0) {
     return { ok: false, reason: "filtre sans parametre ou sans valeur" };
   }
+  // decodePublicConfig rend le JSON du lien sans aucune validation de schema : appeler une
+  // methode de chaine sur ce champ levait une TypeError qui interrompait la restauration
+  // entiere, formulaire deja modifie a moitie et aucun message, la ou un refus nomme laisse
+  // les entrees suivantes se restaurer.
+  if (typeof sqf.param !== "string") {
+    return { ok: false, reason: "nom du parametre non textuel" };
+  }
   // Le jumeau du chemin de corps : un parametre se compare par son nom entier, donc un nom
   // borde d'espaces que la generation retrime ne contraint plus celui qui etait partage.
   if (sqf.param !== sqf.param.trim()) {
@@ -363,7 +370,11 @@ export function restoreScopeFilters(
       bodyFilters?: SerializedFilter[];
       queryFilters?: SerializedQueryFilter[];
     };
-    if (!entry.methods || !entry.pattern) continue;
+    // Meme cause que pour le nom du parametre, et ici elle precede tout : un « methods » qui
+    // n'est pas un tableau faisait lever join() avant qu'une seule entree ne soit lue.
+    if (!Array.isArray(entry.methods) || typeof entry.pattern !== "string" || !entry.pattern) {
+      continue;
+    }
     const scopeKeyBase = `${entry.methods.join("|")}:${entry.pattern}`;
 
     // Deux ScopeEntry de memes methodes et meme pattern sont legales, validateScopeLimits ne
