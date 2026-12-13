@@ -191,10 +191,7 @@ function decideBodyFilters(scope: ScopeEntry, body: unknown): BodyDecision {
 // --- Axe query (v5, specs §19) ---
 
 export type QueryDenialReason =
-  | "undeclared"
-  | "required_missing"
-  | "too_many_occurrences"
-  | "value";
+  "undeclared" | "required_missing" | "too_many_occurrences" | "value";
 
 export interface QueryDenial {
   reason: QueryDenialReason;
