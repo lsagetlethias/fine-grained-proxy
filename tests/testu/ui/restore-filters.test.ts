@@ -330,3 +330,67 @@ test("un filtre sans chemin ou sans valeur est nomme au lieu d'etre saute", () =
   );
   assertEquals(bodyRefusal([{ objectPath: "a", objectValue: [] }]).length, 1);
 });
+
+// La classe de defaut que ce lot annonce fermer, prise par la porte d'a cote : le texte. Un
+// scalaire dont le texte est vide passait la restauration sans un mot, puis buildScopes le
+// jetait a la regeneration. Quand il emportait le dernier filtre du scope, celui-ci retombait
+// en simple chaine, donc en token qui ne contraint plus du tout le corps, sous bandeau vert.
+test("un scalaire a texte vide est refuse au lieu de disparaitre a la regeneration", () => {
+  const refusals = bodyRefusal([{ objectPath: "ref", objectValue: [{ type: "any", value: "" }] }]);
+  assertEquals(refusals.length, 1);
+  assertStringIncludes(refusals[0], "filtre de corps « ref »");
+  assertStringIncludes(refusals[0], "vide ou bordee d'espaces");
+});
+
+test("une exclusion a texte vide est refusee", () => {
+  const refusals = bodyRefusal([
+    { objectPath: "ref", objectValue: [{ type: "not", value: { type: "any", value: "" } }] },
+  ]);
+  assertEquals(refusals.length, 1);
+  assertStringIncludes(refusals[0], "valeur exclue vide ou bordee d'espaces");
+});
+
+// Le « ET » ressortait reduit a sa seule condition valide : la contrainte se RELACHAIT, ce qui
+// est pire que de disparaitre, puisque le formulaire continuait d'en afficher deux.
+test("une condition a texte vide ne laisse pas le ET se reduire a l'autre condition", () => {
+  const refusals = bodyRefusal([
+    {
+      objectPath: "env",
+      objectValue: [
+        {
+          type: "and",
+          value: [
+            { type: "any", value: "" },
+            { type: "stringwildcard", value: "prod-*" },
+          ],
+        },
+      ],
+    },
+  ]);
+  assertEquals(refusals.length, 1);
+  assertStringIncludes(refusals[0], "vide ou bordee d'espaces dans un ET");
+});
+
+// Le meme trim cote generation : « open » et « open » borde d'espaces ne sont pas la meme
+// valeur pour le filtre « any », qui compare le scalaire JSON.
+test("un scalaire borde d'espaces est refuse au lieu de revenir trimme", () => {
+  const refusals = bodyRefusal([
+    { objectPath: "status", objectValue: [{ type: "any", value: " open " }] },
+    { objectPath: "name", objectValue: [{ type: "regex", value: " a.b " }] },
+  ]);
+  assertEquals(refusals.length, 2);
+  assertStringIncludes(refusals[0], "filtre de corps « status »");
+  assertStringIncludes(refusals[1], "filtre de corps « name »");
+});
+
+// Un « wildcard » sans champ « value » : l'aller-retour n'est PAS exact, il pose « * ». Le
+// panneau n'affiche aucune valeur pour ce type et buildScopes la reecrit toujours, donc les
+// deux formes contraignent la meme chose. C'est la seule inexactitude assumee des deux axes.
+test("un wildcard sans valeur revient avec la valeur canonique", () => {
+  const forged = JSON.parse(
+    '[{"objectPath": "meta", "objectValue": [{"type": "wildcard"}]}]',
+  ) as SerializedFilter[];
+  assertEquals(bodyRoundTrip(forged), [
+    { objectPath: "meta", objectValue: [{ type: "wildcard", value: "*" }] },
+  ]);
+});
