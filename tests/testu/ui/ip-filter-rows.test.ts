@@ -7,7 +7,9 @@ import { test } from "node:test";
 
 import { assertEquals, assertStringIncludes } from "../../_assert.ts";
 import {
+  composeIpStatus,
   firstPrefixAnnouncement,
+  IP_DEGRADED_WARNING,
   ipFilterRowMessages,
 } from "../../../src/ui/client/ip-filter-rows.ts";
 
@@ -112,4 +114,25 @@ test("la premiere ligne non vide est annoncee, une seule fois", () => {
   assertEquals(firstPrefixAnnouncement(1, 2), null);
   assertEquals(firstPrefixAnnouncement(2, 1), null);
   assertEquals(firstPrefixAnnouncement(1, 0), null);
+});
+
+// #ip-filters-status est aria-atomic : la seconde ecriture d'un meme traitement d'evenement
+// efface la premiere avant qu'elle soit restituee. Sur une page degradee, la saisie du premier
+// prefixe declenche les deux phrases d'un coup, et c'est l'avertissement exige par la spec
+// (section 7.6) qui se perdait derriere la confirmation du prefixe.
+test("sur une page degradee, l'avertissement survit a la confirmation du prefixe", () => {
+  const first = firstPrefixAnnouncement(0, 1);
+  const text = composeIpStatus(first, IP_DEGRADED_WARNING);
+  assertStringIncludes(text ?? "", "restreint à 1 préfixe");
+  assertStringIncludes(text ?? "", "cette instance refusera les requêtes de ce blob");
+  // L'action d'abord, l'avertissement ensuite : il est la consequence de l'action.
+  assertEquals(text, `${first} ${IP_DEGRADED_WARNING}`);
+});
+
+test("une seule des deux phrases part seule, sans espace ni texte en trop", () => {
+  assertEquals(composeIpStatus("Préfixe 2 supprimé.", null), "Préfixe 2 supprimé.");
+  assertEquals(composeIpStatus(null, IP_DEGRADED_WARNING), IP_DEGRADED_WARNING);
+  // Le cas de la frappe qui ne dit rien : ni confirmation, ni avertissement, donc aucune
+  // ecriture dans la region. La reecrire a l'identique la ferait relire.
+  assertEquals(composeIpStatus(null, null), null);
 });
