@@ -1,6 +1,8 @@
 import type {
+  FilterData,
   QueryFilterData,
   ScopeFiltersData,
+  SerializedFilter,
   SerializedFilterValue,
   SerializedQueryFilter,
   SerializedScope,
@@ -110,6 +112,137 @@ function serializeQueryFilters(
   return { filters, errors };
 }
 
+// Les types de valeur que le panneau de corps sait saisir a plat. Le repli final reecrivait
+// tout le reste en stringwildcard, donc un type inconnu partait en contrainte de motif.
+const BODY_VALUE_TYPES = ["any", "regex", "stringwildcard"];
+
+export type BodyValueResult =
+  | { ok: true; value: SerializedFilterValue }
+  | { ok: false; reason: string };
+
+// Le pendant de serializeQueryValue pour l'axe corps, ou une valeur porte un sous-type. Meme
+// promesse qu'en tete de ce fichier, cote generation cette fois : un champ vide ou rempli
+// d'espaces etait jete sans un mot, et quand il emportait le dernier filtre du scope, celui-ci
+// retombait en simple chaine, donc en blob SANS aucune contrainte de corps. Seul le sous-type
+// « null » porte legitimement un texte vide, sa valeur ne se lisant pas dans le champ.
+export function serializeBodyValue(
+  type: string,
+  subType: string,
+  raw: string,
+): BodyValueResult {
+  if (type === "wildcard") return { ok: true, value: { type: "wildcard", value: "*" } };
+  if (BODY_VALUE_TYPES.indexOf(type) === -1) {
+    return { ok: false, reason: `type « ${type} » inconnu` };
+  }
+  if (type === "any") {
+    if (subType === "null") return { ok: true, value: { type: "any", value: null } };
+    if (subType === "boolean") {
+      return { ok: true, value: { type: "any", value: raw.trim() === "true" } };
+    }
+    if (subType === "number") {
+      const text = raw.trim();
+      const num = Number(text);
+      if (!text || isNaN(num)) return { ok: false, reason: "valeur numerique invalide" };
+      return { ok: true, value: { type: "any", value: num } };
+    }
+  }
+  const value = raw.trim();
+  if (!value) return { ok: false, reason: "valeur manquante" };
+  return { ok: true, value: { type, value } };
+}
+
+export type BodyFilterResult =
+  | { ok: true; filter: SerializedFilter }
+  | { ok: false; reason: string };
+
+export function serializeBodyFilter(filter: FilterData): BodyFilterResult {
+  const objectPath = (filter.objectPath || "").trim();
+  if (!objectPath) return { ok: false, reason: "chemin manquant" };
+
+  const values: SerializedFilterValue[] = [];
+
+  if (filter.filterType === "wildcard") {
+    values.push({ type: "wildcard", value: "*" });
+  } else if (filter.filterType === "not") {
+    const inner = serializeBodyValue(
+      filter.notInnerType || "any",
+      filter.notInnerSubType || "text",
+      filter.notInnerValue || "",
+    );
+    if (!inner.ok) return { ok: false, reason: `exclusion : ${inner.reason}` };
+    values.push({ type: "not", value: inner.value });
+  } else if (filter.filterType === "and") {
+    const conditions = filter.andConditions || [];
+    if (conditions.length === 0) return { ok: false, reason: "aucune condition" };
+    const subs: SerializedFilterValue[] = [];
+    for (const cond of conditions) {
+      if (cond.conditionType === "not") {
+        const inner = serializeBodyValue(
+          cond.notInnerType || "any",
+          cond.notInnerSubType || "text",
+          cond.notInnerValue || "",
+        );
+        if (!inner.ok) return { ok: false, reason: `condition incomplete (${inner.reason})` };
+        subs.push({ type: "not", value: inner.value });
+        continue;
+      }
+      const sub = serializeBodyValue(
+        cond.conditionType,
+        cond.valueSubType || "text",
+        cond.value || "",
+      );
+      // Meme regle que sur l'axe query : l'aplatissement d'un « ET » ne vaut que pour celui
+      // qui n'a qu'une condition reellement ecrite, jamais pour un reste de saisie.
+      if (!sub.ok) return { ok: false, reason: `condition incomplete (${sub.reason})` };
+      subs.push(sub.value);
+    }
+    if (subs.length === 1) values.push(subs[0]);
+    else values.push({ type: "and", value: subs });
+  } else {
+    const subTypes = filter.valueSubTypes || [];
+    for (let vi = 0; vi < filter.values.length; vi++) {
+      const value = serializeBodyValue(
+        filter.filterType,
+        subTypes[vi] || "text",
+        filter.values[vi],
+      );
+      if (!value.ok) return { ok: false, reason: value.reason };
+      values.push(value.value);
+    }
+  }
+
+  if (values.length === 0) return { ok: false, reason: "valeur manquante" };
+  return { ok: true, filter: { objectPath, objectValue: values } };
+}
+
+interface BodyFiltersResult {
+  filters: SerializedFilter[];
+  errors: string[];
+}
+
+function serializeBodyFilters(
+  scopeKey: string,
+  bodyFiltersData: Record<string, FilterData[]>,
+): BodyFiltersResult {
+  const filters: SerializedFilter[] = [];
+  const errors: string[] = [];
+  const declared = bodyFiltersData[scopeKey] || [];
+  for (let i = 0; i < declared.length; i++) {
+    const result = serializeBodyFilter(declared[i]);
+    if (result.ok) {
+      filters.push(result.filter);
+      continue;
+    }
+    const named = (declared[i].objectPath || "").trim();
+    const label = named ? `« ${named} »` : `n° ${i + 1}`;
+    errors.push(
+      `Filtre de corps ${label} incomplet sur ${scopeKey} (${result.reason}) : ` +
+        "renseignez-le ou supprimez-le.",
+    );
+  }
+  return { filters, errors };
+}
+
 export function buildScopes(scopesText: string, data: ScopeFiltersData): BuiltScopes {
   const bodyFiltersData = data.bodyFiltersData;
   const queryFiltersData = data.queryFiltersData;
@@ -136,149 +269,19 @@ export function buildScopes(scopesText: string, data: ScopeFiltersData): BuiltSc
     const scopeKey = withFilters[i];
     const parsed = parseScope(scopeKey);
     if (!parsed) continue;
-    const filters = bodyFiltersData[scopeKey] || [];
-    const serializedFilters: { objectPath: string; objectValue: SerializedFilterValue[] }[] = [];
-    for (let fi = 0; fi < filters.length; fi++) {
-      const f = filters[fi];
-      if (!f.objectPath || !f.objectPath.trim()) continue;
-      const objValues: SerializedFilterValue[] = [];
-      if (f.filterType === "wildcard") {
-        objValues.push({ type: "wildcard", value: "*" });
-      } else if (f.filterType === "not") {
-        const notInner = f.notInnerType || "any";
-        const notSub = f.notInnerSubType || "text";
-        const notVal = (f.notInnerValue || "").trim();
-        let innerValue: unknown;
-        if (notInner === "any") {
-          if (notSub === "null") {
-            innerValue = null;
-          } else if (notSub === "boolean") {
-            innerValue = notVal === "true";
-          } else if (notSub === "number") {
-            const notNum = Number(notVal);
-            if (notVal && !isNaN(notNum)) innerValue = notNum;
-            else innerValue = undefined;
-          } else {
-            innerValue = notVal || undefined;
-          }
-        } else {
-          innerValue = notVal || undefined;
-        }
-        if (innerValue !== undefined) {
-          objValues.push({
-            type: "not",
-            value: { type: notInner, value: innerValue },
-          });
-        }
-      } else if (f.filterType === "and") {
-        const andSubs: SerializedFilterValue[] = [];
-        const aConds = f.andConditions || [];
-        for (let ai = 0; ai < aConds.length; ai++) {
-          const ac = aConds[ai];
-          if (ac.conditionType === "any") {
-            const acSub = ac.valueSubType || "text";
-            const acVal = (ac.value || "").trim();
-            if (acSub === "null") {
-              andSubs.push({ type: "any", value: null });
-            } else if (acSub === "boolean") {
-              andSubs.push({ type: "any", value: acVal === "true" });
-            } else if (acSub === "number") {
-              const acNum = Number(acVal);
-              if (acVal && !isNaN(acNum)) {
-                andSubs.push({ type: "any", value: acNum });
-              }
-            } else {
-              if (acVal) andSubs.push({ type: "any", value: acVal });
-            }
-          } else if (ac.conditionType === "stringwildcard") {
-            const swVal = (ac.value || "").trim();
-            if (swVal) {
-              andSubs.push({ type: "stringwildcard", value: swVal });
-            }
-          } else if (ac.conditionType === "regex") {
-            const rxVal = (ac.value || "").trim();
-            if (rxVal) {
-              andSubs.push({ type: "regex", value: rxVal });
-            }
-          } else if (ac.conditionType === "wildcard") {
-            andSubs.push({ type: "wildcard", value: "*" });
-          } else if (ac.conditionType === "not") {
-            const acNotInner = ac.notInnerType || "any";
-            const acNotSub = ac.notInnerSubType || "text";
-            const acNotVal = (ac.notInnerValue || "").trim();
-            let acInnerValue: unknown;
-            if (acNotInner === "any") {
-              if (acNotSub === "null") acInnerValue = null;
-              else if (acNotSub === "boolean") {
-                acInnerValue = acNotVal === "true";
-              } else if (acNotSub === "number") {
-                const acNotNum = Number(acNotVal);
-                if (acNotVal && !isNaN(acNotNum)) acInnerValue = acNotNum;
-              } else {
-                if (acNotVal) acInnerValue = acNotVal;
-              }
-            } else {
-              if (acNotVal) acInnerValue = acNotVal;
-            }
-            if (acInnerValue !== undefined) {
-              andSubs.push({
-                type: "not",
-                value: { type: acNotInner, value: acInnerValue },
-              });
-            }
-          }
-        }
-        if (andSubs.length === 1) {
-          objValues.push(andSubs[0]);
-        } else if (andSubs.length > 1) {
-          objValues.push({ type: "and", value: andSubs });
-        }
-      } else {
-        const subTypes = f.valueSubTypes || [];
-        for (let vi = 0; vi < f.values.length; vi++) {
-          const v = f.values[vi].trim();
-          const st = subTypes[vi] || "text";
-          if (f.filterType === "any") {
-            if (st === "null") {
-              objValues.push({ type: "any", value: null });
-            } else if (st === "boolean") {
-              objValues.push({ type: "any", value: v === "true" });
-            } else if (st === "number") {
-              const num = Number(v);
-              if (v && !isNaN(num)) {
-                objValues.push({ type: "any", value: num });
-              }
-            } else {
-              if (v) objValues.push({ type: "any", value: v });
-            }
-          } else if (f.filterType === "regex") {
-            if (v) {
-              objValues.push({ type: "regex", value: v });
-            }
-          } else {
-            if (v) {
-              objValues.push({ type: "stringwildcard", value: v });
-            }
-          }
-        }
-      }
-      if (objValues.length > 0) {
-        serializedFilters.push({
-          objectPath: f.objectPath.trim(),
-          objectValue: objValues,
-        });
-      }
-    }
+    const body = serializeBodyFilters(scopeKey, bodyFiltersData);
     const query = serializeQueryFilters(scopeKey, queryFiltersData);
-    // Invariant : un scope qui porte au moins un query filter ne ressort JAMAIS en chaine.
-    // Tant qu'un de ses filtres est incomplet, le scope entier sort du jeu : la generation
-    // est de toute facon bloquee, et un scope amoindri vaut mieux qu'un scope elargi.
-    if (query.errors.length > 0) {
+    // Invariant : un scope qui porte au moins un filtre ne ressort JAMAIS en chaine. Tant
+    // qu'un de ses filtres est incomplet, sur l'un ou l'autre axe, le scope entier sort du
+    // jeu : la generation est de toute facon bloquee, et un scope amoindri vaut mieux qu'un
+    // scope elargi.
+    if (body.errors.length > 0 || query.errors.length > 0) {
+      for (const error of body.errors) errors.push(error);
       for (const error of query.errors) errors.push(error);
       continue;
     }
 
-    if (serializedFilters.length > 0 || query.filters.length > 0) {
+    if (body.filters.length > 0 || query.filters.length > 0) {
       const methods = parsed.method === "*"
         ? ["*"]
         : (parsed.method.includes("|") ? parsed.method.split("|") : [parsed.method]);
@@ -286,7 +289,7 @@ export function buildScopes(scopesText: string, data: ScopeFiltersData): BuiltSc
         methods: methods,
         pattern: parsed.path,
       };
-      if (serializedFilters.length > 0) entry.bodyFilters = serializedFilters;
+      if (body.filters.length > 0) entry.bodyFilters = body.filters;
       if (query.filters.length > 0) entry.queryFilters = query.filters;
       result.push(entry);
     } else {

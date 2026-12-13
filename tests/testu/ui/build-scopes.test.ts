@@ -1,6 +1,6 @@
 import { test } from "node:test";
 
-import { assertEquals } from "../../_assert.ts";
+import { assertEquals, assertStringIncludes } from "../../_assert.ts";
 import { buildScopes } from "../../../src/ui/client/build-scopes.ts";
 import {
   getEligibleScopes,
@@ -9,6 +9,7 @@ import {
   pruneOrphanScopeFilters,
 } from "../../../src/ui/client/scopes.ts";
 import type {
+  FilterData,
   QueryFilterData,
   ScopeFiltersData,
   ScopeWithFilters,
@@ -190,4 +191,91 @@ test("isEligible: DELETE dans une liste de methodes rend le scope eligible", () 
 
 test("getEligibleScopes: retient les lignes DELETE", () => {
   assertEquals(getEligibleScopes("GET:/a\nDELETE:/b\nHEAD:/c"), ["DELETE:/b"]);
+});
+
+// --- Filtres de corps incomplets ---
+
+// La garde symetrique de celle de la restauration : vider un champ a la main faisait jeter la
+// valeur en silence, et avec elle le dernier filtre du scope, qui retombait en simple chaine.
+// decideBodyFilters rend « allow » quand bodyFilters est absent, donc le token regenere ne
+// contraignait plus le corps du tout, sous le meme bandeau vert qu'une generation fidele.
+function bodyFilter(partial: Partial<FilterData>): FilterData {
+  return {
+    id: 1,
+    objectPath: "ref",
+    filterType: "any",
+    values: [],
+    valueSubTypes: [],
+    ...partial,
+  };
+}
+
+test("un filtre de corps a valeur vide est signale au lieu d'etre jete", () => {
+  const data = emptyData();
+  data.bodyFiltersData[SCOPE] = [bodyFilter({ values: [""], valueSubTypes: ["text"] })];
+  const built = buildScopes(SCOPE, data);
+  assertEquals(built.errors.length, 1);
+  assertStringIncludes(built.errors[0], "Filtre de corps « ref » incomplet");
+  // Le scope sort du jeu plutot que de ressortir en chaine : un scope amoindri vaut mieux
+  // qu'un scope elargi, et la generation est de toute facon bloquee.
+  assertEquals(built.scopes, []);
+});
+
+test("un chemin vide est signale par son rang, pas tu", () => {
+  const data = emptyData();
+  data.bodyFiltersData[SCOPE] = [
+    bodyFilter({ objectPath: "  ", values: ["main"], valueSubTypes: ["text"] }),
+  ];
+  const built = buildScopes(SCOPE, data);
+  assertEquals(built.errors.length, 1);
+  assertStringIncludes(
+    built.errors[0],
+    "Filtre de corps n° 1 incomplet sur GET:/v1/items (chemin manquant)",
+  );
+});
+
+test("une condition vide ne reduit pas le ET a sa condition survivante", () => {
+  const data = emptyData();
+  data.bodyFiltersData[SCOPE] = [
+    bodyFilter({
+      objectPath: "env",
+      filterType: "and",
+      andConditions: [
+        {
+          id: 2,
+          conditionType: "any",
+          value: "",
+          valueSubType: "text",
+          notInnerType: null,
+          notInnerSubType: null,
+          notInnerValue: null,
+        },
+        {
+          id: 3,
+          conditionType: "stringwildcard",
+          value: "prod-*",
+          valueSubType: "text",
+          notInnerType: null,
+          notInnerSubType: null,
+          notInnerValue: null,
+        },
+      ],
+    }),
+  ];
+  const built = buildScopes(SCOPE, data);
+  assertEquals(built.errors.length, 1);
+  assertStringIncludes(built.errors[0], "condition incomplete (valeur manquante)");
+  assertEquals(built.scopes, []);
+});
+
+// Un « null » n'a pas de texte a saisir : sa valeur se lit dans le sous-type, et la garde ne
+// doit pas prendre son champ vide pour une saisie oubliee.
+test("un null garde son champ vide sans etre pris pour un filtre incomplet", () => {
+  const data = emptyData();
+  data.bodyFiltersData[SCOPE] = [bodyFilter({ values: [""], valueSubTypes: ["null"] })];
+  const built = buildScopes(SCOPE, data);
+  assertEquals(built.errors, []);
+  assertEquals(entries(built.scopes)[0].bodyFilters, [
+    { objectPath: "ref", objectValue: [{ type: "any", value: null }] },
+  ]);
 });
