@@ -56,7 +56,7 @@ Couvre le defaut de synchronisation du lien avec la liste d'origines.
 
 **Attendu** : le lien ne porte plus de prefixe.
 
-**A.8 (lien recopie juste apres l'ouverture d'un autre lien)** Ouvrir un lien `?c=` valide (celui de B.3 convient, ou tout lien de partage). **Dans la premiere seconde**, cliquer sur « + Ajouter un prefixe » et saisir `203.0.113.0/24`. Attendre 2 secondes, copier l'URL de la barre d'adresse et l'ouvrir dans un autre onglet.
+**A.8 (lien recopie juste apres l'ouverture d'un autre lien)** Ouvrir dans un nouvel onglet le lien `c1` releve en A.3 (`/?c=` suivi de la valeur : un seul prefixe, donc la liste est loin du plafond et le bouton d'ajout reste actif). Ne pas utiliser le lien de B.3, ses 16 prefixes desactivent le bouton. **Dans la premiere seconde**, cliquer sur « + Ajouter un prefixe » et saisir `203.0.113.0/24`. Attendre 2 secondes, copier l'URL de la barre d'adresse et l'ouvrir dans un autre onglet.
 
 **Attendu** : la liste d'origines du nouvel onglet porte `203.0.113.0/24`.
 
@@ -98,7 +98,7 @@ Copier l'URL affichee et l'ouvrir dans un nouvel onglet.
 
 **Attendu** : un **bandeau rouge** commencant par « Import partiel, liste d'origines non restauree » avec « 17 prefixes pour un maximum de 16 ». Jamais un bandeau vert. La liste d'origines reste vide.
 
-**B.3 (limite exacte)** Ouvrir un lien portant exactement 16 prefixes.
+**B.3 (limite exacte)** Fabriquer comme en B.1 un lien portant exactement 16 prefixes (`length: 16`), l'ouvrir dans un nouvel onglet. Ce lien sert a B.3 seulement : B.1 utilise le lien a 17 prefixes, A.8 le lien `c1`.
 
 **Attendu** : les 16 lignes sont restaurees, aucun message, et le bouton « + Ajouter un prefixe » est desactive.
 
@@ -110,6 +110,41 @@ Copier l'URL affichee et l'ouvrir dans un nouvel onglet.
 - la liste d'origines est vide.
 
 **Echec caracteristique** : aucun message et un formulaire a moitie rempli, ou une erreur dans la console et rien de restaure.
+
+**B.5 (filtre non representable : le lien ne se reecrit pas)** Fabriquer un lien portant un filtre de query que le formulaire ne sait pas afficher : un parametre `status` dont la liste OR melange `any` et `regex`. Le formulaire porte un seul type par liste, il le refuse (« types melanges dans la liste OR »). Coller dans la console de `http://localhost:8000/` :
+
+```
+(async () => {
+  const config = { target: "https://api.example.com", auth: "test", ttl: 86400,
+    scopes: [{ methods: ["GET"], pattern: "/v1/*",
+      queryFilters: [{ param: "status", values: [{ type: "any", value: "open" }, { type: "regex", value: "clo.*" }] }] }],
+    ipFilters: ["198.51.100.0/24"] };
+  const gz = new Blob([JSON.stringify(config)]).stream().pipeThrough(new CompressionStream("gzip"));
+  const bytes = new Uint8Array(await new Response(gz).arrayBuffer());
+  const c = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  console.log(`${location.origin}/?c=${c}`);
+})();
+```
+
+Noter la valeur de `c` de l'URL affichee comme `c_origine`, puis ouvrir cette URL dans un nouvel onglet. **Ne toucher a rien**, ne cliquer dans aucun champ. Attendre 2 secondes, puis taper `new URL(location.href).searchParams.get("c")` dans la console.
+
+**Attendu** :
+- un message d'erreur commencant par « Configuration partagee : filtre non restaurable dans le formulaire, GET:/v1/* », qui nomme le filtre « status » et finit par « produirait un token plus large » ;
+- la valeur lue dans la console est **egale a `c_origine`**, caractere pour caractere.
+
+Ce que l'etape surveille : une reecriture automatique de l'URL ferait disparaitre du lien la contrainte que le formulaire n'affiche pas. Son destinataire, croyant lire le token de l'auteur, en genererait un plus large.
+
+**Echec caracteristique** : la valeur lue differe de `c_origine` (lien raccourci, filtre `status` absent apres decodage).
+
+**B.6 (« Reinitialiser » suit l'ecran : le lien perd son parametre)** B.5 verifie que le lien **ne bouge pas** quand personne n'a rien touche. Cette etape verifie l'inverse, qu'il **suit l'ecran** quand l'utilisateur remplace tout. Les deux ne se contredisent pas : la garde n'ecarte que les mises a jour que la restauration declenche d'elle-meme, jamais un geste de l'utilisateur.
+
+Ouvrir dans un nouvel onglet le lien `c1` de A.3 (un prefixe). La fenetre est courte, de l'ordre de la seconde apres l'affichage de la page : **placer le curseur sur « Reinitialiser » avant d'ouvrir le lien** (ou ouvrir le lien, puis cliquer aussitot), sans rien saisir. Cliquer sur « Reinitialiser » dans la seconde qui suit. Attendre 2 secondes, puis taper `new URL(location.href).searchParams.get("c")` dans la console.
+
+**Attendu** : le formulaire est vide et la console rend `null` : l'URL a perdu son parametre `c`.
+
+**Echec caracteristique** : le formulaire est vide mais `c` porte encore la configuration d'avant. Le lien recopie enverrait l'ancienne configuration sous un ecran vide. Les trois boutons de preset, « Reinitialiser » compris, echappaient a la garde.
+
+Si le clic arrive apres la fenetre, l'etape ne prouve rien : la refaire en visant plus vite.
 
 ---
 
@@ -125,7 +160,7 @@ Defaut couvert : apres « Reinitialiser », la case de dispense restait cochee e
 
 **Attendu** : la case « Lire ces journaux depuis n'importe quelle adresse » est decochee, et la ligne de refus du bloc degrade (celle qui annonce que les journaux restent refuses) a disparu.
 
-**C.4** Rajouter un prefixe `198.51.100.0/24`, remplir une cible (`https://api.example.com`), un scope (`GET:/v1/*`) et une valeur quelconque dans « Token / Clé API » (`test-token`) : « Reinitialiser » a vide le token et retabli le mode `bearer`, et la generation est bloquee tant que le token est vide. Aucun appel a la cible n'est fait. Cocher « Activer les logs » (la case de dispense reste decochee), puis generer le blob. Noter le blob (`#result-blob`) et la cle client affichee comme `BLOB_A` et `KEY_A`.
+**C.4** Rajouter un prefixe `198.51.100.0/24`, remplir une cible (`https://api.example.com`), un scope (`GET:/v1/*`) et une valeur quelconque dans « Token / Cle API » (`test-token`) : « Reinitialiser » a vide le token et retabli le mode `bearer`, et la generation est bloquee tant que le token est vide. Aucun appel a la cible n'est fait. Cocher « Activer les logs » (la case de dispense reste decochee), puis generer le blob. Noter le blob (`#result-blob`) et la cle client affichee comme `BLOB_A` et `KEY_A`.
 
 **C.5 (preuve par le comportement)** `/api/decode` et le lien de partage omettent le champ `logs`, ils ne peuvent donc pas montrer `allowAnyOrigin`. La preuve passe par `/logs/stream`. Arreter l'instance et la relancer avec un saut de proxy declare :
 
@@ -160,11 +195,24 @@ curl -sS -i -m 3 http://localhost:8000/logs/stream -H "X-FGP-Blob: BLOB_A" -H "X
 
 **Attendu aussi** : sans avoir coche la dispense au prealable, le message ne mentionne pas le decochage.
 
-**C.8 (la page des journaux annonce les refus)** Relancer avec `FGP_TRUSTED_PROXY_HOPS=1`. Ouvrir `/logs` avec `BLOB_A` et `KEY_A` (blob filtre sur `198.51.100.0/24`, logs actifs, dispense absente), lecteur d'ecran actif. Emettre une requete proxy depuis une origine hors liste, origine etablie, avec un blob d'usage normal (`curl` sur `/v1/test` avec `X-FGP-Blob`, `X-FGP-Key` et `X-Forwarded-For: 203.0.113.9`). Elle est refusee en `403 ip_forbidden` et journalisee.
+**C.8 (la page des journaux annonce les refus)** Relancer avec `FGP_TRUSTED_PROXY_HOPS=1`. Le navigateur n'envoie aucun `X-Forwarded-For` : sur `BLOB_A` (sans dispense), `/logs/stream` lui repond `403 ip_forbidden` et la page n'a pas de flux, l'annonce ne peut pas s'observer. Utiliser `BLOB_B` et `KEY_B` de C.6 (blob filtre sur `198.51.100.0/24`, logs actifs, dispense `allowAnyOrigin` presente) : la dispense saute la resolution de l'origine pour le flux, le navigateur le lit donc sans origine autorisee. Ouvrir `/logs` avec `BLOB_B` et `KEY_B`, lecteur d'ecran actif, attendre que le flux soit ouvert. Emettre ensuite une requete proxy depuis une origine hors liste, origine etablie (le filtre de la route proxy ne connait pas la dispense) :
+
+```
+curl -sS -i http://localhost:8000/v1/test -H "X-FGP-Blob: BLOB_B" -H "X-FGP-Key: KEY_B" -H "X-Forwarded-For: 203.0.113.9"
+```
+
+Elle est refusee en `403 ip_forbidden` et journalisee, donc poussee dans le flux ouvert.
 
 **Attendu** : la region live annonce « Nouvelle requete, dont 1 refusee pour origine. ». Avec plusieurs refus dans la meme salve : « N nouvelles requetes, dont N refusees pour origine ». La ligne de la liste reste en `aria-hidden`, c'est la region qui porte l'annonce. Sans lecteur d'ecran, lire le texte de l'element `#logs-announce` dans la console apres la requete.
 
 **Echec caracteristique** : « Nouvelle requete. » seul, le refus passe pour une requete ordinaire.
+
+
+**C.9 (premiere annonce composee sur une page degradee)** Garder l'instance lancee avec `FGP_TRUSTED_PROXY_HOPS=1` (celle de C.8). Le navigateur n'envoie pas `X-Forwarded-For` : la page se declare degradee, la section des origines autorisees affiche « Cette instance ne sait pas d'ou viennent vos appels ». Recharger `http://localhost:8000/` pour repartir d'une liste vide, lecteur d'ecran actif. Cliquer sur « + Ajouter un prefixe » et taper `203.0.113.0/24`.
+
+**Attendu** : une seule annonce, qui contient les deux phrases dans cet ordre, l'action puis l'avertissement : « Ce blob est maintenant restreint a 1 prefixe. Attention : cette instance refusera les requetes de ce blob. Le refus vient de la configuration de l'instance, pas de votre blob. Voir l'avertissement en haut de la section. » Sans lecteur d'ecran, lire le texte de l'element `#ip-filters-status` (region `aria-live`) apres la saisie : les deux phrases doivent s'y trouver, dans cet ordre.
+
+**Echec caracteristique** : la region ne porte que l'avertissement. La seconde ecriture avait ecrase la premiere et la confirmation de la restriction n'etait jamais entendue.
 
 ---
 
