@@ -50,17 +50,19 @@ Les douze variables lues par le serveur, leur caractere requis et ce qui s'appli
 | Variable | Requis | Absente, le serveur applique |
 |----------|--------|------------------------------|
 | `FGP_SALT` | oui | rien. Le salt est indispensable a la derivation de cle, `GET /api/salt` repond `500` et le proxy ne peut pas dechiffrer |
-| `PORT` | non | ecoute sur `8000`. Scalingo injecte la variable, ne la positionnez pas a la main |
+| `PORT` | non | ecoute sur `8000` (plage 1 a 65535). Scalingo injecte la variable, ne la positionnez pas a la main |
 | `SCALINGO_API_URL` | non | `https://api.osc-fr1.scalingo.com` |
 | `SCALINGO_AUTH_URL` | non | `https://auth.scalingo.com` |
 | `FGP_EGRESS_ALLOW_PRIVATE` | non | classification des destinations **active**. C'est le defaut sur, voir l'avertissement ci-dessous |
-| `FGP_TRUSTED_PROXY_HOPS` | non | `0` : l'IP des logs est celle du pair, et une requete qui porte `X-Forwarded-For` ou `X-Real-IP` n'a pas d'IP etablie : **refusee** sur un blob filtre par IP, sans IP dans le journal |
+| `FGP_TRUSTED_PROXY_HOPS` | non | `0` : l'IP des logs est celle du pair, et une requete qui porte `X-Forwarded-For` ou `X-Real-IP` n'a pas d'IP etablie : **refusee** sur un blob filtre par IP, sans IP dans le journal. Plage 0 a 16 |
 | `FGP_PUBLIC_URL` | non | aucune balise `canonical` ni `og:url` sur les pages HTML. Une valeur qui n'est pas une URL http(s) vaut absence |
 | `FGP_LOGS_ENABLED` | non | feature `/logs` **desactivee** : `/logs` et `/logs/stream` repondent 404, aucune capture n'a lieu. `/logs/health` repond toujours |
-| `FGP_LOGS_BUFFER_NETWORK` | non | `50` entries network par blob |
-| `FGP_LOGS_BUFFER_DETAILED` | non | `10` entries detailed par blob |
-| `FGP_LOGS_INACTIVITY_MIN` | non | `10` minutes d'inactivite avant purge du buffer d'un blob |
-| `FGP_LOGS_DETAILED_MAX_KB` | non | `32` KB de body capture avant troncature |
+| `FGP_LOGS_BUFFER_NETWORK` | non | `50` entries network par blob (plage 1 a 1000) |
+| `FGP_LOGS_BUFFER_DETAILED` | non | `10` entries detailed par blob (plage 1 a 200) |
+| `FGP_LOGS_INACTIVITY_MIN` | non | `10` minutes d'inactivite avant purge du buffer d'un blob (plage 1 a 1440) |
+| `FGP_LOGS_DETAILED_MAX_KB` | non | `32` KB de body capture avant troncature (plage 1 a 512) |
+
+**Une valeur hors de sa plage ne fait pas echouer le demarrage : elle retombe sur son defaut**, exactement comme une valeur mal formee. Une instance configuree trop haut tournera donc avec un buffer plus petit que ce que son exploitant croit (`FGP_LOGS_BUFFER_DETAILED=500` donne 10, pas 200). Verifier la valeur effective plutot que la valeur posee. `FGP_LOGS_DETAILED_MAX_KB` est plafonne a 512 parce que c'est aussi la limite de lecture du corps bufferise quand seule la capture detailed en a besoin : au-dela, le reglage rouvrirait la limite que l'ADR-0010 pose pour chaque requete en vol.
 
 Une variable optionnelle absente retombe toujours sur son defaut, et **ce defaut est sur** : la classification des destinations reste active, `X-Forwarded-For` reste ignore, la feature logs reste eteinte. Aucune absence ne vaut opt-in a un comportement moins strict.
 
@@ -154,6 +156,8 @@ En cas de probleme de cache entre deux builds : `scalingo --app fgp-proxy deploy
 ### PORT
 
 Scalingo injecte `PORT`. Le serveur la lit via `readEnv("PORT")`, avec un defaut a 8000. Aucun flag n'est necessaire dans le `Procfile`. Scalingo verifie que le process ecoute sur `$PORT` par un TCP SYN check au deploiement.
+
+La valeur doit etre un entier de 1 a 65535. Scalingo la pose lui-meme : une valeur refusee ecrit un avertissement en console (`[fgp] PORT=... hors plage ou mal forme, ecoute sur 8000`) avant de retomber sur 8000. Sans cet avertissement, le routeur echouerait sur ses health checks devant une instance qui a l'air demarree. En cas de health check qui echoue au deploiement, lire d'abord les logs de demarrage.
 
 ### CompressionStream et Web Crypto
 

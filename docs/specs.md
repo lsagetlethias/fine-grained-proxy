@@ -1991,10 +1991,12 @@ data: {}
 | Variable | Défaut | Effet |
 |----------|--------|-------|
 | `FGP_LOGS_ENABLED` | `0` | Kill switch global. Si `0` ou absent, les routes `/logs` et `/logs/stream` répondent 404, aucune capture n'a lieu, aucun buffer n'est alloué. `/logs/health` reste disponible et répond `{"enabled": false}` pour que l'UI config puisse informer l'utilisateur. Redémarrage serveur requis pour changer d'état. |
-| `FGP_LOGS_BUFFER_NETWORK` | `50` | Taille du ring buffer network par blob. |
-| `FGP_LOGS_BUFFER_DETAILED` | `10` | Taille du ring buffer detailed par blob. |
-| `FGP_LOGS_INACTIVITY_MIN` | `10` | Minutes sans nouvel event → libération du buffer et du topic pub/sub pour ce blob. |
-| `FGP_LOGS_DETAILED_MAX_KB` | `32` | Taille max en KB du body compressé par entry detailed. Au-delà, entry `truncated: true` sans body. |
+| `FGP_LOGS_BUFFER_NETWORK` | `50` | Taille du ring buffer network par blob. Plage 1 à 1000. |
+| `FGP_LOGS_BUFFER_DETAILED` | `10` | Taille du ring buffer detailed par blob. Plage 1 à 200. |
+| `FGP_LOGS_INACTIVITY_MIN` | `10` | Minutes sans nouvel event → libération du buffer et du topic pub/sub pour ce blob. Plage 1 à 1440 (une journée). |
+| `FGP_LOGS_DETAILED_MAX_KB` | `32` | Taille max en KB du body compressé par entry detailed. Au-delà, entry `truncated: true` sans body. Plage 1 à 512. |
+
+**Plages et valeurs hors bornes.** Chaque réglage entier est borné, et une valeur hors de sa plage retombe sur son défaut, exactement comme une valeur mal formée : le démarrage n'échoue pas, et l'instance tourne avec le défaut. Les plafonds : `FGP_LOGS_BUFFER_NETWORK` 1000, `FGP_LOGS_BUFFER_DETAILED` 200, `FGP_LOGS_INACTIVITY_MIN` 1440, `FGP_LOGS_DETAILED_MAX_KB` 512, `FGP_TRUSTED_PROXY_HOPS` 16 (plage 0 à 16), `PORT` 1 à 65535. Le minimum de chaque réglage de taille est 1. Les plafonds bornent chaque axe, jamais leur produit : les trois réglages de taille portés ensemble au maximum coûtent des dizaines de Mo par blob, à la charge de l'opérateur. `FGP_LOGS_DETAILED_MAX_KB` est plafonné à 512 parce que c'est aussi la limite de lecture du corps bufferisé quand seule la capture detailed en a besoin : au-delà, le réglage dépasserait ce plafond et rouvrirait, pour chaque requête en vol, la limite que l'ADR-0010 pose (D7). `FGP_TRUSTED_PROXY_HOPS` ne protège aucune ressource, son plafond écarte la faute de frappe (au-delà de 16 sauts, la valeur ne décrit plus une infrastructure). `PORT` est le seul réglage dont le repli est signalé : une valeur refusée écrit un avertissement en console avant de retomber sur 8000.
 
 **Estime RAM** (worst case, configuration par défaut) : ~330 KB par blob actif (50 network × 200 B + 10 detailed × 32 KB). 100 blobs actifs = ~33 MB. Marge confortable au regard d'un conteneur de 512 MB.
 
