@@ -11,7 +11,10 @@ WORKDIR /app
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN npm install -g corepack@latest && corepack enable
 
-COPY package.json pnpm-lock.yaml ./
+# pnpm-workspace.yaml porte les verdicts d'execution des scripts d'installation. Sans lui
+# ici, pnpm 11 n'a aucun verdict pour le postinstall d'esbuild et echoue sur
+# ERR_PNPM_IGNORED_BUILDS, donc l'image ne se construit plus.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY tsconfig.json ./
