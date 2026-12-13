@@ -118,6 +118,11 @@ export function restoreQueryFilter(sqf: SerializedQueryFilter): QueryFilterResto
   if (!sqf.param || !Array.isArray(sqf.values) || sqf.values.length === 0) {
     return { ok: false, reason: "filtre sans parametre ou sans valeur" };
   }
+  // Le jumeau du chemin de corps : un parametre se compare par son nom entier, donc un nom
+  // borde d'espaces que la generation retrime ne contraint plus celui qui etait partage.
+  if (sqf.param !== sqf.param.trim()) {
+    return { ok: false, reason: "nom du parametre borde d'espaces" };
+  }
   if (!sqf.values.every(isSerializedValue)) {
     return { ok: false, reason: "valeur illisible" };
   }
@@ -253,8 +258,15 @@ function restoreAndCondition(
 // traducteur sait lire : un filtre qui ne revient pas a l'identique ment sur le token qu'il va
 // regenerer, et c'est la seule question qui compte ici.
 export function restoreBodyFilter(bf: SerializedFilter): BodyFilterRestore {
-  const objectPath = typeof bf.objectPath === "string" ? bf.objectPath.trim() : "";
-  if (!objectPath) return { ok: false, reason: "filtre sans chemin" };
+  const objectPath = typeof bf.objectPath === "string" ? bf.objectPath : "";
+  if (!objectPath.trim()) return { ok: false, reason: "filtre sans chemin" };
+  // resolveObjectPath decoupe le chemin sur « . » puis teste chaque segment par
+  // hasOwnProperty : « a » et « a » borde d'espaces sont deux champs distincts. Un chemin
+  // retrime surveille donc un autre champ, en general absent du corps, et le filtre cesse de
+  // refuser ce qu'il refusait. Meme garde que sur les valeurs, et pour la meme raison.
+  if (objectPath !== objectPath.trim()) {
+    return { ok: false, reason: "chemin borde d'espaces" };
+  }
   if (!Array.isArray(bf.objectValue) || bf.objectValue.length === 0) {
     return { ok: false, reason: "filtre sans valeur" };
   }
@@ -341,6 +353,7 @@ export function restoreScopeFilters(
 ): RestoreReport {
   const bodyFiltersData = data.bodyFiltersData;
   const unsupported: string[] = [];
+  const seenKeys: string[] = [];
 
   for (const scope of scopes) {
     if (typeof scope === "string") continue;
@@ -352,6 +365,21 @@ export function restoreScopeFilters(
     };
     if (!entry.methods || !entry.pattern) continue;
     const scopeKeyBase = `${entry.methods.join("|")}:${entry.pattern}`;
+
+    // Deux ScopeEntry de memes methodes et meme pattern sont legales, validateScopeLimits ne
+    // deduplique pas, et elles sont en OU : « soit cette forme de corps, soit celle-la ». Les
+    // deux maps sont indexees par la cle du scope, donc la seconde entree ecrasait la
+    // premiere sans un mot. Fusionner les jeux de filtres changerait le sens, le formulaire
+    // n'en porte qu'un par cle et la regeneration les exigerait TOUS. C'est donc une forme
+    // qu'il ne sait pas representer, et la doctrine de ce fichier est de la nommer.
+    if (seenKeys.indexOf(scopeKeyBase) !== -1) {
+      unsupported.push(
+        `${scopeKeyBase} : cle de scope en double, le formulaire ne porte qu'un jeu de ` +
+          "filtres par scope",
+      );
+      continue;
+    }
+    seenKeys.push(scopeKeyBase);
 
     if (entry.queryFilters?.length) {
       const restored: QueryFilterData[] = [];

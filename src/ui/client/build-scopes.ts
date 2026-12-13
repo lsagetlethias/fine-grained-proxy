@@ -38,8 +38,13 @@ export type QueryFilterResult =
   | { ok: false; reason: string };
 
 export function serializeQueryFilter(filter: QueryFilterData): QueryFilterResult {
-  const param = (filter.param || "").trim();
-  if (!param) return { ok: false, reason: "nom du parametre manquant" };
+  const param = filter.param || "";
+  if (!param.trim()) return { ok: false, reason: "nom du parametre manquant" };
+  // Le jumeau exact du chemin de corps : les parametres se comparent par leur nom entier, donc
+  // un parametre retrime a l'emission ne contraint plus celui que le panneau affiche.
+  if (param !== param.trim()) {
+    return { ok: false, reason: "nom du parametre borde d'espaces" };
+  }
 
   const values: SerializedFilterValue[] = [];
 
@@ -156,8 +161,14 @@ export type BodyFilterResult =
   | { ok: false; reason: string };
 
 export function serializeBodyFilter(filter: FilterData): BodyFilterResult {
-  const objectPath = (filter.objectPath || "").trim();
-  if (!objectPath) return { ok: false, reason: "chemin manquant" };
+  const objectPath = filter.objectPath || "";
+  if (!objectPath.trim()) return { ok: false, reason: "chemin manquant" };
+  // Le trim d'emission reecrivait le chemin saisi : resolveObjectPath teste chaque segment par
+  // hasOwnProperty, donc le filtre regenere surveillait un champ different de celui que le
+  // panneau affichait. Meme garde que sur les valeurs.
+  if (objectPath !== objectPath.trim()) {
+    return { ok: false, reason: "chemin borde d'espaces" };
+  }
 
   const values: SerializedFilterValue[] = [];
 

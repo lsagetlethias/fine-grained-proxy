@@ -279,3 +279,25 @@ test("un null garde son champ vide sans etre pris pour un filtre incomplet", () 
     { objectPath: "ref", objectValue: [{ type: "any", value: null }] },
   ]);
 });
+
+// Le second front du chemin borde d'espaces : l'emission le retrimait, donc le token regenere
+// surveillait un autre champ que celui du panneau. Les deux axes portent la meme garde, un
+// parametre de query se comparant lui aussi par son nom entier.
+test("un chemin borde d'espaces est signale au lieu d'etre retrime a l'emission", () => {
+  const data = emptyData();
+  data.bodyFiltersData[SCOPE] = [
+    bodyFilter({ objectPath: " a.b ", values: ["x"], valueSubTypes: ["text"] }),
+  ];
+  const built = buildScopes(SCOPE, data);
+  assertEquals(built.errors.length, 1);
+  assertStringIncludes(built.errors[0], "chemin borde d'espaces");
+  assertEquals(built.scopes, []);
+});
+
+test("un nom de parametre borde d'espaces est signale a l'emission", () => {
+  const data = withQueryFilter(queryFilter({ param: " page ", values: ["1"] }));
+  const built = buildScopes(SCOPE, data);
+  assertEquals(built.errors.length, 1);
+  assertStringIncludes(built.errors[0], "nom du parametre borde d'espaces");
+  assertEquals(built.scopes, []);
+});
