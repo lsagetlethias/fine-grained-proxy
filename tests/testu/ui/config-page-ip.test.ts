@@ -167,7 +167,7 @@ test("AC-67.11: l'adresse vue est echappee dans le rendu", () => {
 // controles qui changent reellement la liste : deplier le panneau n'est pas le modifier, et
 // ecouter le conteneur entier captait aussi le clic sur son <summary>. Les deux ancres du
 // selecteur sont donc contractuelles, et le <summary> ne doit porter ni l'une ni l'autre.
-test("les controles qui modifient la liste d'origines se distinguent du summary", () => {
+test("design §5.1: les controles qui modifient la liste d'origines se distinguent du summary", () => {
   const html = render({ state: "unknown" });
   const start = html.indexOf('id="ip-filters-details"');
   assertEquals(start >= 0, true, "bloc #ip-filters-details introuvable");
@@ -180,5 +180,13 @@ test("les controles qui modifient la liste d'origines se distinguent du summary"
 
   const panel = html.slice(summaryEnd);
   assertStringIncludes(panel, 'id="btn-add-ip-filter"');
-  assertStringIncludes(panel, "data-ip-remove");
+
+  // Les lignes vivantes sont des clones du gabarit : l'ancre de suppression se verifie DANS
+  // ce gabarit, sinon n'importe quelle occurrence ailleurs dans le panneau suffirait a
+  // satisfaire l'assertion sans qu'une seule ligne ne la porte.
+  const templateStart = panel.indexOf('id="ip-filter-row-template"');
+  assertEquals(templateStart >= 0, true, "gabarit de ligne introuvable");
+  const template = panel.slice(templateStart, panel.indexOf("</template>", templateStart));
+  assertStringIncludes(template, "data-ip-row");
+  assertStringIncludes(template, "data-ip-remove");
 });
