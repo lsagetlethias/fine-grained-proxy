@@ -27,7 +27,10 @@ const MAX_BLOB_LENGTH = 4096;
 // 0,92 ms, donc 512 Ko environ 1,4 ms, un ordre de grandeur sous les 11,60 ms de la
 // derivation obligatoire. Ne s'applique QUE quand un body filter ou la capture detailed
 // a besoin du corps : sans eux le corps reste en flux et n'est jamais bufferise.
-const MAX_BUFFERED_BODY = 512 * 1024;
+// Exporte pour que MAX_DETAILED_KB de logs/config.ts soit verifiable contre lui : ce plafond
+// est aussi celui du chemin ou seule la capture detailed lit le corps, et les deux valeurs ne
+// peuvent pas diverger sans qu'un reglage d'environnement depasse D7.
+export const MAX_BUFFERED_BODY = 512 * 1024;
 
 async function readBodyBounded(
   stream: ReadableStream<Uint8Array>,

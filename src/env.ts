@@ -79,10 +79,19 @@ const DECIMAL_DIGITS = /^[0-9]+$/;
 // invalide, donc pour retomber sur le defaut, ne doit jamais valoir autre chose : "1e1" lu
 // comme dix ferait croire a X-Forwarded-For dix sauts de confiance. isSafeInteger refuse ce
 // qu'un double ne represente pas exactement (9007199254740993 serait lu ...992).
-export function readEnvInt(name: EnvName, fallback: number, min: number): number {
+//
+// Le plafond est un parametre obligatoire et non optionnel : une forme honnete suffisait
+// jusqu'ici a faire passer 9007199254740991, et un appelant qui ne declare rien herite du
+// silence de process.env au lieu de choisir. Chaque appelant doit nommer la ressource que
+// son plafond protege.
+//
+// Hors bornes, la valeur retombe sur le defaut, comme une forme refusee. C'est la raison
+// pour laquelle aucun plafond n'est serre au plus juste d'un usage connu : une instance
+// aujourd'hui configuree au-dessus verrait son reglage changer sans un mot a la mise a jour.
+export function readEnvInt(name: EnvName, fallback: number, min: number, max: number): number {
   const raw = readEnv(name);
   if (raw === undefined || !DECIMAL_DIGITS.test(raw)) return fallback;
   const n = Number(raw);
-  if (!Number.isSafeInteger(n) || n < min) return fallback;
+  if (!Number.isSafeInteger(n) || n < min || n > max) return fallback;
   return n;
 }

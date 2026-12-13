@@ -12,7 +12,7 @@ import { logsRoutes } from "./routes/logs.tsx";
 import { logsEnabled } from "./logs/config.ts";
 import { purge } from "./logs/store.ts";
 import { purgeExpiredKeys } from "./crypto/key-cache.ts";
-import { lockdownEnv, readEnv } from "./env.ts";
+import { lockdownEnv, readEnv, readEnvInt } from "./env.ts";
 import {
   FGP_OWNED_PATHS,
   FGP_SECURITY_HEADERS,
@@ -240,6 +240,25 @@ app.use("/:blob/*", withProxyErrorSecurity(proxyMiddleware()));
 
 export { app };
 
+const PORT_FALLBACK = 8000;
+
+// Un port est un champ de 16 bits, et zero n'en est pas un : le systeme le lit comme « donne
+// m'en un libre » et l'instance ecoute alors ailleurs que la ou l'operateur croit. Sous 1024
+// en revanche rien n'est refuse, le processus a ou n'a pas les privileges de la liaison et
+// c'est a l'operateur de le savoir.
+export function resolvePort(): number {
+  const raw = readEnv("PORT");
+  const port = readEnvInt("PORT", PORT_FALLBACK, 1, 65535);
+  // Le repli sur le defaut est muet partout ailleurs, et il ne peut pas l'etre ici : la
+  // plateforme pose PORT elle-meme, donc un refus silencieux ferait echouer les health checks
+  // du routeur sur une instance qui a pourtant l'air demarree. Compare a Number(raw) et non a
+  // la forme exacte, pour ne pas crier sur « 08000 » qui donne bien le port ecrit.
+  if (raw !== undefined && Number(raw) !== port) {
+    console.warn(`[fgp] PORT=${JSON.stringify(raw)} hors plage ou mal forme, ecoute sur ${port}`);
+  }
+  return port;
+}
+
 // L'ecoute est conditionnee a l'execution directe du module : les tests importent `app` et
 // l'interrogent par app.fetch, sans jamais ouvrir de socket. C'est ici, et nulle part
 // ailleurs, que PORT est pris en compte.
@@ -252,7 +271,7 @@ if (import.meta.main) {
 
   serve({
     fetch: app.fetch,
-    port: Number(readEnv("PORT") ?? 8000),
+    port: resolvePort(),
     hostname: "0.0.0.0",
   });
 }
