@@ -162,3 +162,23 @@ test("AC-67.11: l'adresse vue est echappee dans le rendu", () => {
   assertEquals(parseSourceIp("<img onerror=1>"), null);
   assertEquals(parseSourceIp("203.0.113.7 203.0.113.8"), null);
 });
+
+// La garde du lien de partage (share-config.ts) ne marque une modification que sur les deux
+// controles qui changent reellement la liste : deplier le panneau n'est pas le modifier, et
+// ecouter le conteneur entier captait aussi le clic sur son <summary>. Les deux ancres du
+// selecteur sont donc contractuelles, et le <summary> ne doit porter ni l'une ni l'autre.
+test("les controles qui modifient la liste d'origines se distinguent du summary", () => {
+  const html = render({ state: "unknown" });
+  const start = html.indexOf('id="ip-filters-details"');
+  assertEquals(start >= 0, true, "bloc #ip-filters-details introuvable");
+  const summaryEnd = html.indexOf("</summary>", start);
+  assertEquals(summaryEnd > start, true, "summary du panneau introuvable");
+
+  const summary = html.slice(start, summaryEnd);
+  assertEquals(summary.includes("btn-add-ip-filter"), false);
+  assertEquals(summary.includes("data-ip-remove"), false);
+
+  const panel = html.slice(summaryEnd);
+  assertStringIncludes(panel, 'id="btn-add-ip-filter"');
+  assertStringIncludes(panel, "data-ip-remove");
+});
