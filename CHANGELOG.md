@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.1.0](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.0.0...v1.1.0) (2026-12-13)
+
+
+### Features
+
+* filtrage IP du blob ([d60b431](https://github.com/lsagetlethias/fine-grained-proxy/commit/d60b431ca630464db979ddd0e296859bd32208d2))
+
+
+### Bug Fixes
+
+* **api:** borne le message qui nomme les cles inconnues ([70231f8](https://github.com/lsagetlethias/fine-grained-proxy/commit/70231f8bf97a90793b1922ec87f01f15d3b894f8))
+* **api:** une faute de frappe sur un champ restrictif ne passe plus en 200 ([acf41d1](https://github.com/lsagetlethias/fine-grained-proxy/commit/acf41d13bc76f13ab2090bf8f663894016d493b4))
+* deplier le panneau d'origines comptait comme une modification ([563acd8](https://github.com/lsagetlethias/fine-grained-proxy/commit/563acd85c23bac17181ee51ffc36987aa0a5f7d9))
+* **docker:** l'image n'embarquait pas la politique d'execution des scripts ([d391690](https://github.com/lsagetlethias/fine-grained-proxy/commit/d391690c34da56a5590d2b4966a86613839de8b5))
+* **env:** readEnvInt ne retient que des chiffres decimaux ([4e9575d](https://github.com/lsagetlethias/fine-grained-proxy/commit/4e9575dda07b6ebc18ea60f71984c192ff6da439))
+* l'annonce du prefixe ecrasait l'avertissement de degradation ([8216f1f](https://github.com/lsagetlethias/fine-grained-proxy/commit/8216f1f92945ebb326ef0b809bb71199688b862e))
+* l'import laissait les journaux ouverts a toute origine ([bf3c981](https://github.com/lsagetlethias/fine-grained-proxy/commit/bf3c981d772a6426aaf7d5530350e35fe9c5be7f))
+* le lien de partage se reecrivait apres une restauration incomplete ([189a9d1](https://github.com/lsagetlethias/fine-grained-proxy/commit/189a9d1cc6d7b2e1bdcfd1475451febe3e3c68ce))
+* les dernieres lectures silencieuses ([#56](https://github.com/lsagetlethias/fine-grained-proxy/issues/56)) ([96f1a3e](https://github.com/lsagetlethias/fine-grained-proxy/commit/96f1a3eb7d80067cdbb2f10f474c5e9167b897b6))
+* les filtres de corps revenaient degrades sans le dire ([2dfa111](https://github.com/lsagetlethias/fine-grained-proxy/commit/2dfa111b91a1509c0a22757557355eac1a9771b0))
+* **proxy:** applique les body filters aux requetes DELETE ([2f35ee3](https://github.com/lsagetlethias/fine-grained-proxy/commit/2f35ee386aa1b16113cdc479ac88643fc99ab7b7))
+* reinitialiser laissait les journaux ouverts a toute origine ([d0bb26c](https://github.com/lsagetlethias/fine-grained-proxy/commit/d0bb26c856fa3cf2e68f7c648e2ac112c0cf4445))
+* un champ inconnu fabriquait un blob sans le filtre demande ([b77ff82](https://github.com/lsagetlethias/fine-grained-proxy/commit/b77ff822d352b2c4cec0bb804b9fba77da1239f7))
+* un filtre de corps incomplet partait en silence a la generation ([6c77975](https://github.com/lsagetlethias/fine-grained-proxy/commit/6c7797552ec2cf1ad7ba8f22f58b0e216e950ccc))
+* un scalaire au texte vide vidait le filtre de corps a la restauration ([03bffe4](https://github.com/lsagetlethias/fine-grained-proxy/commit/03bffe483e071ec61d164ba996e90be5eeb90b9e))
+
 ## [1.0.0](https://github.com/lsagetlethias/fine-grained-proxy/releases/tag/v1.0.0) (2026-12-01)
 
 Première version publiée. FGP place des tokens fine-grained devant n'importe quelle API HTTP, sans aucune base de données. La configuration complète voyage chiffrée dans un blob, déchiffrable uniquement avec une clé client et le salt du serveur. Les blobs v2 à v5 générés avant cette version restent valides.
