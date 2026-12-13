@@ -2,8 +2,23 @@ import { test } from "node:test";
 
 import { assertEquals } from "../_assert.ts";
 import { type EnvName, readEnv, readEnvFlag, readEnvInt } from "../../src/env.ts";
-import { readLogsConfig } from "../../src/logs/config.ts";
+import {
+  type LogsConfig,
+  MAX_BUFFER_DETAILED,
+  MAX_BUFFER_NETWORK,
+  MAX_DETAILED_KB,
+  MAX_INACTIVITY_MIN,
+  readLogsConfig,
+} from "../../src/logs/config.ts";
+import { MAX_BUFFERED_BODY } from "../../src/middleware/proxy.ts";
 import { trustedProxyHops } from "../../src/net/client-ip.ts";
+
+const LOGS_ENV_NAMES = [
+  "FGP_LOGS_BUFFER_NETWORK",
+  "FGP_LOGS_BUFFER_DETAILED",
+  "FGP_LOGS_INACTIVITY_MIN",
+  "FGP_LOGS_DETAILED_MAX_KB",
+] as const;
 
 function withEnv(name: EnvName, value: string | null) {
   if (value === null) delete process.env[name];
@@ -26,7 +41,7 @@ test("AC-58.11: readEnvInt retient un entier decimal au moins egal au minimum, l
   try {
     for (const [raw, expected] of cases) {
       withEnv("FGP_LOGS_BUFFER_NETWORK", raw);
-      assertEquals(readEnvInt("FGP_LOGS_BUFFER_NETWORK", 42, 1), expected, `raw=${raw}`);
+      assertEquals(readEnvInt("FGP_LOGS_BUFFER_NETWORK", 42, 1, 1000), expected, `raw=${raw}`);
     }
   } finally {
     withEnv("FGP_LOGS_BUFFER_NETWORK", null);
@@ -45,7 +60,7 @@ test("AC-58.12: a min 0, zero est retenu et le negatif retombe sur le defaut", (
   try {
     for (const [raw, expected] of cases) {
       withEnv("FGP_TRUSTED_PROXY_HOPS", raw);
-      assertEquals(readEnvInt("FGP_TRUSTED_PROXY_HOPS", 0, 0), expected, `raw=${raw}`);
+      assertEquals(readEnvInt("FGP_TRUSTED_PROXY_HOPS", 0, 0, 16), expected, `raw=${raw}`);
       assertEquals(trustedProxyHops(), expected, `trustedProxyHops raw=${raw}`);
     }
   } finally {
@@ -134,8 +149,8 @@ for (const [label, raw] of REFUSED_FORMS) {
   test(`AC-58.18: readEnvInt refuse ${label}`, () => {
     try {
       withEnv("FGP_TRUSTED_PROXY_HOPS", raw);
-      assertEquals(readEnvInt("FGP_TRUSTED_PROXY_HOPS", 42, 1), 42, "minimum 1");
-      assertEquals(readEnvInt("FGP_TRUSTED_PROXY_HOPS", 42, 0), 42, "minimum 0");
+      assertEquals(readEnvInt("FGP_TRUSTED_PROXY_HOPS", 42, 1, 16), 42, "minimum 1");
+      assertEquals(readEnvInt("FGP_TRUSTED_PROXY_HOPS", 42, 0, 16), 42, "minimum 0");
       assertEquals(trustedProxyHops(), 0, "trustedProxyHops");
     } finally {
       withEnv("FGP_TRUSTED_PROXY_HOPS", null);
@@ -161,5 +176,97 @@ test("AC-58.18: les quatre reglages logs retombent sur leur defaut face a une fo
     }
   } finally {
     for (const name of names) withEnv(name, null);
+  }
+});
+
+test("readEnvInt refuse une valeur au-dessus du plafond et retombe sur le defaut", () => {
+  const cases: [string, number][] = [
+    ["1", 1],
+    ["9", 9],
+    ["10", 10],
+    ["11", 42],
+    ["12", 42],
+    // La forme reste honnete, c'est le plafond qui refuse : c'est tout l'objet du parametre.
+    ["9007199254740991", 42],
+  ];
+  try {
+    for (const [raw, expected] of cases) {
+      withEnv("FGP_LOGS_BUFFER_NETWORK", raw);
+      assertEquals(readEnvInt("FGP_LOGS_BUFFER_NETWORK", 42, 1, 10), expected, `raw=${raw}`);
+    }
+  } finally {
+    withEnv("FGP_LOGS_BUFFER_NETWORK", null);
+  }
+});
+
+test("readEnvInt accepte un intervalle reduit a une seule valeur", () => {
+  try {
+    withEnv("FGP_LOGS_BUFFER_NETWORK", "5");
+    assertEquals(readEnvInt("FGP_LOGS_BUFFER_NETWORK", 42, 5, 5), 5);
+    withEnv("FGP_LOGS_BUFFER_NETWORK", "6");
+    assertEquals(readEnvInt("FGP_LOGS_BUFFER_NETWORK", 42, 5, 5), 42);
+    withEnv("FGP_LOGS_BUFFER_NETWORK", "4");
+    assertEquals(readEnvInt("FGP_LOGS_BUFFER_NETWORK", 42, 5, 5), 42);
+  } finally {
+    withEnv("FGP_LOGS_BUFFER_NETWORK", null);
+  }
+});
+
+// Un plafond pose sous le defaut du meme reglage ferait retomber ce reglage sur une valeur
+// que le plafond refuse : incoherence muette, et seule une relecture la verrait.
+test("chaque defaut des reglages logs tient dans ses propres bornes", () => {
+  for (const name of LOGS_ENV_NAMES) withEnv(name, null);
+  const cfg = readLogsConfig();
+  const bounds: [string, number, number][] = [
+    ["bufferNetwork", cfg.bufferNetwork, MAX_BUFFER_NETWORK],
+    ["bufferDetailed", cfg.bufferDetailed, MAX_BUFFER_DETAILED],
+    ["inactivityMin", cfg.inactivityMin, MAX_INACTIVITY_MIN],
+    ["detailedMaxKb", cfg.detailedMaxKb, MAX_DETAILED_KB],
+  ];
+  for (const [label, value, max] of bounds) {
+    if (value < 1 || value > max) {
+      throw new Error(`${label}: defaut ${value} hors de [1, ${max}]`);
+    }
+  }
+});
+
+// Le plafond du body detailed n'est pas un nombre choisi : c'est le plafond de lecture du
+// corps bufferise de l'ADR-0010 D7, exprime en Ko. Les deux ne peuvent pas diverger sans
+// qu'un reglage d'environnement depasse D7 sur le chemin ou seule la capture lit le corps.
+test("le plafond du body detailed vaut exactement MAX_BUFFERED_BODY", () => {
+  assertEquals(MAX_DETAILED_KB * 1024, MAX_BUFFERED_BODY);
+});
+
+test("les quatre reglages logs acceptent leur plafond et refusent la valeur suivante", () => {
+  const cases: [name: EnvName, max: number, read: (c: LogsConfig) => number, def: number][] = [
+    ["FGP_LOGS_BUFFER_NETWORK", MAX_BUFFER_NETWORK, (c) => c.bufferNetwork, 50],
+    ["FGP_LOGS_BUFFER_DETAILED", MAX_BUFFER_DETAILED, (c) => c.bufferDetailed, 10],
+    ["FGP_LOGS_INACTIVITY_MIN", MAX_INACTIVITY_MIN, (c) => c.inactivityMin, 10],
+    ["FGP_LOGS_DETAILED_MAX_KB", MAX_DETAILED_KB, (c) => c.detailedMaxKb, 32],
+  ];
+  for (const [name, max, read, def] of cases) {
+    try {
+      withEnv(name, String(max));
+      assertEquals(read(readLogsConfig()), max, `${name} au plafond`);
+      withEnv(name, String(max + 1));
+      assertEquals(read(readLogsConfig()), def, `${name} au plafond plus un`);
+      withEnv(name, "9007199254740991");
+      assertEquals(read(readLogsConfig()), def, `${name} a l'entier maximal`);
+    } finally {
+      withEnv(name, null);
+    }
+  }
+});
+
+test("FGP_TRUSTED_PROXY_HOPS accepte seize sauts et refuse dix-sept", () => {
+  try {
+    withEnv("FGP_TRUSTED_PROXY_HOPS", "16");
+    assertEquals(trustedProxyHops(), 16);
+    withEnv("FGP_TRUSTED_PROXY_HOPS", "17");
+    assertEquals(trustedProxyHops(), 0);
+    withEnv("FGP_TRUSTED_PROXY_HOPS", "9007199254740991");
+    assertEquals(trustedProxyHops(), 0);
+  } finally {
+    withEnv("FGP_TRUSTED_PROXY_HOPS", null);
   }
 });

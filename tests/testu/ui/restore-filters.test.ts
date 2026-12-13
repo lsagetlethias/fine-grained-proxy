@@ -2,6 +2,7 @@ import { test } from "node:test";
 
 import { assertEquals, assertStringIncludes } from "../../_assert.ts";
 import { restoreQueryFilter, restoreScopeFilters } from "../../../src/ui/client/restore-filters.ts";
+import type { RestoreReport } from "../../../src/ui/client/restore-filters.ts";
 import { buildScopes } from "../../../src/ui/client/build-scopes.ts";
 import type {
   ScopeFiltersData,
@@ -393,4 +394,151 @@ test("un wildcard sans valeur revient avec la valeur canonique", () => {
   assertEquals(bodyRoundTrip(forged), [
     { objectPath: "meta", objectValue: [{ type: "wildcard", value: "*" }] },
   ]);
+});
+
+// --- Cle de scope en double ---
+
+// Deux ScopeEntry de memes methodes et meme pattern sont legales et valent un OU : « soit
+// cette forme de corps, soit celle-la ». Les deux maps etant indexees par la cle du scope, la
+// seconde entree ecrasait la premiere sans un mot, et le token regenere ne portait plus qu'une
+// des deux formes. Les fusionner serait pire : le formulaire n'en porte qu'un jeu par cle et
+// la regeneration les exigerait toutes.
+function scopesWithSameKey(bodyFilters: SerializedFilter[][]): unknown[] {
+  return bodyFilters.map((filters) => ({
+    methods: ["GET"],
+    pattern: "/v1/items",
+    bodyFilters: filters,
+  }));
+}
+
+test("une cle de scope en double est nommee au lieu d'ecraser la premiere entree", () => {
+  const data = emptyData();
+  const report = restoreScopeFilters(
+    scopesWithSameKey([
+      [{ objectPath: "a", objectValue: [{ type: "any", value: 1 }] }],
+      [{ objectPath: "b", objectValue: [{ type: "any", value: 2 }] }],
+    ]),
+    data,
+  );
+
+  assertEquals(report.unsupported.length, 1);
+  assertStringIncludes(report.unsupported[0], "GET:/v1/items");
+  assertStringIncludes(report.unsupported[0], "cle de scope en double");
+
+  // La premiere entree reste intacte et la seconde n'entre pas : le formulaire montre ce
+  // qu'il sait porter, le rapport nomme ce qu'il ne sait pas.
+  assertEquals(data.bodyFiltersData[SCOPE].length, 1);
+  assertEquals(data.bodyFiltersData[SCOPE][0].objectPath, "a");
+});
+
+test("la cle en double est nommee aussi sur l'axe query", () => {
+  const data = emptyData();
+  const report = restoreScopeFilters(
+    [
+      scopeWith([{ param: "page", values: [{ type: "any", value: "1" }] }]),
+      scopeWith([{ param: "size", values: [{ type: "any", value: "2" }] }]),
+    ],
+    data,
+  );
+
+  assertEquals(report.unsupported.length, 1);
+  assertStringIncludes(report.unsupported[0], "cle de scope en double");
+  assertEquals(data.queryFiltersData[SCOPE].length, 1);
+  assertEquals(data.queryFiltersData[SCOPE][0].param, "page");
+});
+
+// Le cas qui n'ecrase rien et perd quand meme : deux entrees de meme cle portant chacune un
+// axe different. Rien ne s'ecrase, mais les deux jeux se retrouvent sous la meme cle, donc
+// regeneres en UNE entree qui exige les deux. Le OU du blob devient un ET.
+test("deux axes sous la meme cle ne se melangent pas en une seule entree", () => {
+  const data = emptyData();
+  const report = restoreScopeFilters(
+    [
+      {
+        methods: ["GET"],
+        pattern: "/v1/items",
+        bodyFilters: [{ objectPath: "a", objectValue: [{ type: "any", value: 1 }] }],
+      },
+      scopeWith([{ param: "page", values: [{ type: "any", value: "1" }] }]),
+    ],
+    data,
+  );
+
+  assertEquals(report.unsupported.length, 1);
+  assertStringIncludes(report.unsupported[0], "cle de scope en double");
+  assertEquals(data.queryFiltersData, {});
+});
+
+// --- Chemin et parametre bordes d'espaces ---
+
+// resolveObjectPath teste chaque segment par hasOwnProperty : le chemin retrime surveille un
+// autre champ, en general absent du corps, donc le filtre ne refuse plus rien.
+test("un chemin borde d'espaces est refuse au lieu de revenir trimme", () => {
+  const refusals = bodyRefusal([
+    { objectPath: " a.b ", objectValue: [{ type: "any", value: "x" }] },
+  ]);
+  assertEquals(refusals.length, 1);
+  assertStringIncludes(refusals[0], "chemin borde d'espaces");
+});
+
+test("un nom de parametre borde d'espaces est refuse, comme le chemin de corps", () => {
+  const data = emptyData();
+  const report = restoreScopeFilters(
+    [scopeWith([{ param: " page ", values: [{ type: "any", value: "1" }] }])],
+    data,
+  );
+  assertEquals(report.unsupported.length, 1);
+  assertStringIncludes(report.unsupported[0], "nom du parametre borde d'espaces");
+  assertEquals(data.queryFiltersData, {});
+});
+
+// --- Valeurs non textuelles la ou une chaine est attendue ---
+
+// decodePublicConfig (share.ts) rend le JSON du lien sans validation de schema : tout champ
+// peut arriver d'un autre type. Une methode de chaine appelee dessus levait une TypeError qui
+// interrompait la restauration ENTIERE, le formulaire deja modifie a moitie, et le catch de
+// share-config.ts n'affiche rien. Un refus nomme laisse les entrees suivantes se restaurer,
+// et c'est ce second point que chaque cas verifie.
+function restoreJson(json: string): { report: RestoreReport; data: ScopeFiltersData } {
+  const data = emptyData();
+  const report = restoreScopeFilters(JSON.parse(json) as unknown[], data);
+  return { report, data };
+}
+
+const NEXT_SCOPE = "GET:/v1/other";
+const NEXT_ENTRY =
+  '{"methods": ["GET"], "pattern": "/v1/other", "queryFilters": [{"param": "page", "values": [{"type": "any", "value": "1"}]}]}';
+
+test("un nom de parametre numerique est refuse sans interrompre les entrees suivantes", () => {
+  const { report, data } = restoreJson(
+    `[{"methods": ["GET"], "pattern": "/v1/items", "queryFilters": [{"param": 123, "values": [{"type": "any", "value": "1"}]}]}, ${NEXT_ENTRY}]`,
+  );
+
+  assertEquals(report.unsupported.length, 1);
+  assertStringIncludes(report.unsupported[0], "GET:/v1/items");
+  assertStringIncludes(report.unsupported[0], "nom du parametre non textuel");
+  assertEquals(data.queryFiltersData[SCOPE], undefined);
+  assertEquals(data.queryFiltersData[NEXT_SCOPE][0].param, "page");
+});
+
+test("un chemin de corps numerique est refuse sans interrompre les entrees suivantes", () => {
+  const { report, data } = restoreJson(
+    `[{"methods": ["GET"], "pattern": "/v1/items", "bodyFilters": [{"objectPath": 123, "objectValue": [{"type": "any", "value": "x"}]}]}, ${NEXT_ENTRY}]`,
+  );
+
+  assertEquals(report.unsupported.length, 1);
+  assertStringIncludes(report.unsupported[0], "filtre sans chemin");
+  assertEquals(data.bodyFiltersData[SCOPE], undefined);
+  assertEquals(data.queryFiltersData[NEXT_SCOPE][0].param, "page");
+});
+
+// « methods » precede tout : son join() levait avant qu'une seule entree ne soit lue. L'entree
+// reste sautee comme n'importe quelle entree sans methodes, faute de cle pour la nommer.
+test("un champ methods non tableau ne fait plus tomber la restauration", () => {
+  const { report, data } = restoreJson(
+    `[{"methods": 123, "pattern": "/v1/items", "queryFilters": [{"param": "page", "values": [{"type": "any", "value": "1"}]}]}, ${NEXT_ENTRY}]`,
+  );
+
+  assertEquals(report.unsupported, []);
+  assertEquals(data.queryFiltersData[NEXT_SCOPE][0].param, "page");
 });

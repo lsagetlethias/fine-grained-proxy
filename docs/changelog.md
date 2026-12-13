@@ -1,5 +1,9 @@
 # Changelog
 
+## 13 décembre 2026
+
+- **Opérateurs** : les réglages numériques ont désormais un plafond : `FGP_LOGS_BUFFER_NETWORK` 1000, `FGP_LOGS_BUFFER_DETAILED` 200, `FGP_LOGS_INACTIVITY_MIN` 1440, `FGP_LOGS_DETAILED_MAX_KB` 512, `FGP_TRUSTED_PROXY_HOPS` 16, `PORT` 65535. Une valeur au-dessus retombe sur le défaut, sans faire échouer le démarrage : une instance configurée trop haut tourne avec le défaut. Seul `PORT` écrit un avertissement en console
+
 ## 12 décembre 2026
 
 - Importer une configuration décoche « Lire ces journaux depuis n'importe quelle adresse », et le message d'import le dit : le blob importé ne révèle pas ce réglage, donc l'import revient au défaut qui ferme. Avant, le blob régénéré après un import laissait lire ses journaux depuis n'importe quelle adresse

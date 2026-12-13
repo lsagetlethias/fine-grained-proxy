@@ -14,11 +14,24 @@ import { readEnvInt } from "../env.ts";
 // FGP tient pour l'origine d'une requete entrante. Ce n'est pas une primitive de
 // journalisation, c'est le socle d'un controle d'acces (ADR-0012 D4), d'ou ce voisinage.
 
+// Seul plafond de readEnvInt qui ne protege aucune ressource : le nombre de sauts ne fait
+// qu'indexer X-Forwarded-For en partant de la droite, sans boucle ni allocation qui en
+// dependent. Il est la pour qu'aucun appelant n'herite d'une borne absente, et parce qu'une
+// valeur a deux chiffres ne decrit plus une infrastructure mais une faute de frappe : la plus
+// longue chaine reelle qu'on puisse nommer en compte cinq (CDN, WAF, routeur de plateforme,
+// ingress, sidecar). Le plafond ne rattrape pas la vraie faute, qui est de sur-declarer d'un
+// saut a l'interieur de la plage plausible, et aucune borne ne le pourrait : l'index tombe
+// alors dans la partie gauche de l'en-tete, celle que l'appelant ecrit, donc l'appelant
+// choisit son adresse et franchit le filtre. Seule la declaration exacte ferme cette porte.
+// Sous-declarer, lui, echoue du cote ferme : une liste trop courte comme un en-tete recu a
+// zero saut declare laissent l'origine non etablie, donc hors de tout ipFilters.
+const MAX_TRUSTED_PROXY_HOPS = 16;
+
 // Ne jamais faire confiance a un en-tete de provenance sans savoir combien de sauts amont
 // sont dignes de confiance. Depuis l'ADR-0012 D5 cette variable ne regle plus la precision
 // d'un journal : mal positionnee, elle refuse des requetes.
 export function trustedProxyHops(): number {
-  return readEnvInt("FGP_TRUSTED_PROXY_HOPS", 0, 0);
+  return readEnvInt("FGP_TRUSTED_PROXY_HOPS", 0, 0, MAX_TRUSTED_PROXY_HOPS);
 }
 
 const PROVENANCE_HEADERS = ["x-forwarded-for", "x-real-ip"] as const;
