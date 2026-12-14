@@ -410,3 +410,17 @@
   - `docs/changelog.md` : cinq items du 12 décembre
 - **Décisions** : l'import revient au défaut qui ferme car `/api/decode` n'expose pas `logs`
 - **Prochaines étapes** : exécuter la recette en navigateur avec lecteur d'écran (A.9, C.8)
+
+## 2026-12-14 : Guide du cas reverse proxy générique (PO)
+
+- **Déclencheur** : l'instance `fgp.incubateur.ademe.fr` affichait l'avertissement de l'onglet filtrage IP. Elle tourne sur Coolify derrière Traefik 3.8.1 exposé directement, sans tunnel Cloudflare, et `FGP_TRUSTED_PROXY_HOPS` n'était pas positionnée. L'opérateur l'a posée à 1. Vérifié de l'extérieur : l'adresse vue est l'adresse publique réelle, et elle ne bouge pas avec un `X-Forwarded-For` forgé d'une, deux ou trois entrées. Aucun code applicatif modifié : config d'instance plus lacune de documentation.
+- **Changements** :
+  - `docs/reverse-proxy.md` (nouveau) : image Docker derrière un reverse proxy exploité par l'opérateur. Compter les sauts (0 sans reverse proxy, 1 derrière un reverse proxy exposé, 2 avec un CDN ou un WAF devant), vérifier la valeur depuis l'extérieur, appliquer le changement
+  - La vérification s'appuie sur l'adresse que la page de configuration rend côté serveur (`ip-seen-value`) : ni blob ni logs activés requis. Méthode : relever son adresse publique par DNS, lire l'adresse vue, rejouer l'appel avec un `X-Forwarded-For` forgé et vérifier qu'elle ne bouge pas
+  - Deux pièges documentés : la variable n'atteint le processus qu'à la recréation du conteneur, et un déploiement sans coupure fait coexister ancien et nouveau conteneur quelques secondes, donc une vérification trop précoce répond l'ancien comportement
+  - Liens croisés : section Documentation du `README.md`, section « Alternative : Docker » de `docs/scalingo-deploy.md`
+- **Décisions** :
+  - `docs/reverse-proxy.md` est rédigé sans accents, comme `README.md` et `docs/scalingo-deploy.md`
+  - Pas de changelog : aucun comportement du produit ne change, et une section datée sans release serait orpheline
+  - Pas d'ADR : aucune décision structurante, le guide applique l'ADR-0012
+- **Prochaines étapes** : aucune ouverte.
