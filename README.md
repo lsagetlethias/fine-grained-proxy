@@ -260,6 +260,7 @@ Les scripts s'appellent aussi par `node --run <script>`, ce que font les scripts
 - [Changelog](docs/changelog.md)
 - [Architecture Decision Records](docs/adr/), dont [ADR-0009 politique de sortie](docs/adr/0009-politique-de-sortie-du-proxy.md), [ADR-0010 limites de ressources](docs/adr/0010-politique-limites-ressources.md) et [ADR-0011 migration vers Node](docs/adr/0011-migration-deno-vers-node.md) et [ADR-0012 filtrage IP du blob](docs/adr/0012-filtrage-ip-du-blob.md)
 - [Guide deploiement Scalingo](docs/scalingo-deploy.md)
+- [Guide FGP derriere un reverse proxy](docs/reverse-proxy.md)
 
 ## License
 

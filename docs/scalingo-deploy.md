@@ -166,3 +166,5 @@ Ces APIs sont fournies par le runtime. Elles sont natives dans Node : `crypto.su
 ## Alternative : Docker
 
 Le `Dockerfile` a la racine du repo construit la meme chose et se deploie tel quel sur toute plateforme qui accepte une image, Fly.io, Railway, Scalingo en mode Docker ou un hote nu. Les permissions du `CMD` sont les memes que celles du `Procfile`.
+
+Derriere un reverse proxy que vous exploitez vous-meme, `FGP_TRUSTED_PROXY_HOPS` ne vaut plus forcement `1` et personne ne peut le deviner a votre place : [FGP derriere un reverse proxy](reverse-proxy.md) dit comment compter les sauts et comment verifier la valeur posee.
