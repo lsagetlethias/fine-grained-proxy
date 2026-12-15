@@ -1,0 +1,62 @@
+name: Docker build
+
+# L'image n'est construite qu'au moment de publier une version (docker.yml), donc une PR
+# qui casse sa construction ne le dit nulle part. C'est arrive avec le deplacement des
+# verdicts allowBuilds vers pnpm-workspace.yaml, que la ligne COPY du Dockerfile ne
+# copiait pas : ci.yml est reste vert et la casse n'aurait eclate qu'a la release
+# suivante. Ce workflow construit l'image sur les PR, sans jamais la publier.
+#
+# Le filtre est volontairement etroit. ci.yml lance deja exactement la meme commande de
+# build que le Dockerfile (node --run build) sur chaque PR, donc une modification de src/,
+# scripts/, docs/ ou tsconfig.json ne peut pas casser l'image sans casser ci.yml d'abord,
+# trente secondes plus tot. Seul ce qui gouverne le contexte de build et l'installation
+# des dependances est retenu. .nvmrc en est exclu : le Dockerfile epingle node:26-alpine
+# dans son FROM et ne lit pas ce fichier, une montee de version doit toucher le FROM, qui
+# lui est filtre.
+#
+# ANGLE MORT ASSUME : le Dockerfile copie ses sept entrees nommement, et aucun filtre ne
+# peut nommer un fichier avant son existence. Une PR qui ajoute a la racine un fichier
+# necessaire au build sans toucher au Dockerfile casse l'image en silence, a l'identique
+# de la panne qui a motive ce workflow. Le fermer demanderait un test de parite entre
+# l'inventaire des fichiers racine versionnes et le couple COPY + .dockerignore, sur le
+# modele de tests/testu/env-registry.test.ts, qui forcerait a classer explicitement toute
+# nouvelle entree. Tant qu'il n'existe pas, une PR qui ajoute une entree a la racine se
+# relit avec le Dockerfile sous les yeux.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/docker-build.yml
+
+# Aucune ecriture, aucun secret, aucun registre, aucune action docker/* : ce workflow n'a
+# pas les moyens de publier, y compris depuis le fork qui ouvre la PR.
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # buildx explicite : le FROM du builder lit $BUILDPLATFORM, que seul BuildKit
+      # resout. Une seule architecture, parce que le builder tourne de toute facon sur la
+      # plateforme du runner et que le stage final ne fait que des COPY : un build arm64
+      # sous QEMU ne validerait qu'un pull d'image de base et deux copies. Pas de cache de
+      # couches : sur une dizaine de secondes il n'apporte rien et peut masquer une etape
+      # qui ne tourne plus.
+      - name: Build image
+        run: docker buildx build --platform linux/amd64 --no-cache -t fgp:pr .
