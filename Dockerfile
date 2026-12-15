@@ -11,6 +11,11 @@ WORKDIR /app
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN npm install -g corepack@latest && corepack enable
 
+# Le contexte est copie entree par entree, jamais en bloc : ce qui n'est pas nomme ici
+# n'entre pas dans l'image. Une entree ajoutee a la racine se declare aussi au filtre
+# paths de .github/workflows/docker-build.yml, sinon le build de PR ne se declenche pas
+# quand elle change et la casse n'apparait qu'a la publication de la version suivante.
+
 # pnpm-workspace.yaml porte les verdicts d'execution des scripts d'installation. Sans lui
 # ici, pnpm 11 n'a aucun verdict pour le postinstall d'esbuild et echoue sur
 # ERR_PNPM_IGNORED_BUILDS, donc l'image ne se construit plus.
