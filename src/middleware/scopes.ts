@@ -437,18 +437,30 @@ export function splitPathAndQuery(rawPathWithQuery: string): [string, string] {
 // biome-ignore lint/suspicious/noControlCharactersInRegex: les caracteres de controle sont precisement ce que ce validateur refuse
 const CONTROL_OR_NUL = /[\x00-\x1F\x7F]/;
 
-export function canonicalizePath(rawPath: string): string {
+const MAX_DECODE_ROUNDS = 3;
+
+// Un « % » qui n'ouvre pas d'echappement. « %uXXXX » en est exclu : certains serveurs le
+// decodent, il doit donc rester un echec de decodage et non passer pour une donnee.
+const LITERAL_PERCENT = /%(?![0-9a-f]{2}|u[0-9a-f]{4})/gi;
+
+// Rend null quand la forme canonique ne peut pas etre etablie. Rendre une forme partielle
+// ferait passer le controle a un chemin que personne n'a lu en entier.
+export function canonicalizePath(rawPath: string): string | null {
   let path = rawPath;
   // Decodage repete jusqu'au point fixe : %252f devient %2f puis /, sinon un double
-  // encodage suffirait a echapper au controle. Trois tours suffisent en pratique.
-  for (let i = 0; i < 3; i++) {
+  // encodage suffirait a echapper au controle.
+  for (let round = 0; ; round++) {
+    // Un « % » nu n'est legitime qu'une fois decode : « 100%25 » donne « 100% », alors que
+    // « 100% » recu tel quel est malforme.
+    const source = round === 0 ? path : path.replace(LITERAL_PERCENT, "%25");
     let decoded: string;
     try {
-      decoded = decodeURIComponent(path);
+      decoded = decodeURIComponent(source);
     } catch {
-      break;
+      return null;
     }
     if (decoded === path) break;
+    if (round === MAX_DECODE_ROUNDS) return null;
     path = decoded;
   }
   path = path.replace(/\\/g, "/");
@@ -510,7 +522,7 @@ export function checkRequestAccess(
   const [rawPath, search] = splitPathAndQuery(rawPathWithQuery);
   const canonical = canonicalizePath(rawPath);
 
-  if (CONTROL_OR_NUL.test(canonical)) {
+  if (canonical === null || CONTROL_OR_NUL.test(canonical)) {
     return {
       allowed: false,
       denial: { axis: "invalid_path" },
