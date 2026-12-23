@@ -9,9 +9,10 @@
 - **Fine-Grained Proxy** : proxy HTTP stateless et API-agnostique qui ajoute des tokens fine-grained (scoping par méthode HTTP, chemin, et contenu du body) devant n'importe quelle API.
 - **Zero storage** : aucune base de données. Le token + cible + auth + scopes + TTL sont chiffrés (gzip + AES-256-GCM) dans un blob.
 - **Dual mode blob** : le blob peut être dans l'URL (`/{blob}/path`) ou en header (`X-FGP-Blob`). Le mode header est recommandé pour éviter les limites de 255 chars par segment d'URL.
-- **Double clé** : le blob est déchiffrable uniquement avec une clé client (header `X-FGP-Key`) + un salt serveur. Le blob seul est inexploitable. La clé est générée par le serveur, ou fournie par l'utilisateur (24 à 256 caractères ASCII imprimables sans espace) pour mutualiser une clé entre plusieurs blobs en CI.
+- **Double clé** : le blob est déchiffrable uniquement avec une clé client (header `X-FGP-Key`) + un salt serveur. Le blob seul est inexploitable. La clé est générée par le serveur, ou fournie par l'utilisateur (24 à 256 caractères ASCII imprimables sans espace) pour mutualiser une clé entre plusieurs blobs en CI. Le mode `terraform-scalingo` est le seul à accepter aussi la clé dans `Authorization`, `X-FGP-Key` restant prioritaire.
 - **TTL** : expiration encodée dans le blob, vérifiée à chaque requête.
-- **6 modes d'auth** : bearer, basic, header custom simple, headers multiples, Scalingo API (exchange), Scalingo Database API (exchange + token d'addon). Scalingo est un cas d'usage parmi d'autres.
+- **7 modes d'auth** : bearer, basic, header custom simple, headers multiples, Scalingo API (exchange), Scalingo Database API (exchange + token d'addon), Scalingo Terraform. Scalingo est un cas d'usage parmi d'autres.
+- **Mode `terraform-scalingo`** (ADR-0013) : sert le provider Terraform Scalingo non modifié, avec `api_token` = clé FGP et `api_url` = `auth_api_url` = `https://<fgp>/<blob>`. FGP répond lui-même à `POST /v1/tokens/exchange` par un JWT qui contient la clé client en clair : ne jamais le journaliser. Le premier segment après `/v1/` choisit l'amont, API d'auth ou target. La target doit être un hôte Scalingo ou `SCALINGO_API_URL`, sans chemin de base. Les scopes s'écrivent avec le nom de l'app, jamais son ID. Le mode ne prend aucun plancher de version de blob. L'API database est hors périmètre.
 - **Blob v2 à v6** : v2 = scopes string METHOD:PATH, v3 = scopes mixtes string + ScopeEntry avec body filters, v4 = champ `auth` structuré (`string | AuthSpec`), v5 = `queryFilters` sur un ScopeEntry, v6 = `ipFilters` à la racine. Les cinq versions restent déchiffrables. La version n'est pas une échelle mais un **plancher par axe** dont on retient le maximum : jamais une égalité, sinon un blob combinant deux axes devient indéchiffrable et la règle se casse au prochain axe. Un `v` sous-déclaré face à un axe réellement présent est refusé. Un axe prend un plancher quand l'ignorer **élargit** ce que le blob autorise : une instance qui ne connaîtrait pas `ipFilters` servirait sans filtre un blob que son auteur croit fermé, d'où le refus en bloc plutôt que le service diminué. `logs` n'en prend pas, l'ignorer ne fait que ne pas journaliser.
 - **Body filters** (v3) : filtrage du contenu JSON des requêtes POST/PUT/PATCH/DELETE (types : any, wildcard, stringwildcard, regex, not, and). `any` n'accepte qu'un scalaire, comparer un objet dépendrait de l'ordre des clés de l'appelant. `regex` est un dialecte restreint (ADR-0010), pas une RegExp libre. Les plafonds vivent en double, `src/middleware/scope-limits.ts` à la génération pour un message actionnable et `src/crypto/blob.ts` au déchiffrement pour refuser un blob forgé. Le salt étant public, seul le second protège : toujours modifier les deux.
 - **Filtrage IP** (v6, ADR-0012) : liste `ipFilters` à la racine du blob, adresses et préfixes CIDR v4 et v6, refus en 403 `ip_forbidden`. Les plafonds, 16 entrées de 64 caractères, vivent dans `src/middleware/ip-filter.ts` et sont **partagés** par les deux chemins au lieu d'être dupliqués comme ceux des body filters : `validateIpFilters` à la génération depuis `src/routes/ui.tsx` pour un message actionnable, `isValidIpFilters` au déchiffrement depuis `src/crypto/blob.ts` pour refuser un blob forgé. Le contrôle s'étend à `/logs/stream`, dont le champ `logs.allowAnyOrigin` dispense : son absence ferme, pour qu'un blob muet ne soit pas plus ouvert sur ses journaux que sur le proxy. L'IP sur laquelle le filtre se prononce vient d'une résolution durcie et sans repli, gouvernée par `FGP_TRUSTED_PROXY_HOPS`.
@@ -56,6 +57,7 @@ Lancés par `pnpm run <nom>`, et `node --run <nom>` à l'intérieur des scripts 
 src/
   main.ts           point d'entrée, Hono app, serve() et lockdownEnv() sous import.meta.main
   constants.ts      constantes partagées (FGP_SOURCE_HEADER, FGP_OWNED_PATHS, FGP_SECURITY_HEADERS)
+  public-url.ts     lecture et validation de FGP_PUBLIC_URL
   routes/           ui.tsx : page de config, TOUS les endpoints /api/* et la route /llms.txt.
                     logs.tsx : /logs, /logs/stream, /logs/health. llms.ts : pas de route,
                     seulement le rendu du contenu servi sur /llms.txt
@@ -66,9 +68,11 @@ src/
   middleware/       proxy.ts (flow proxy), scopes.ts (matching méthode/chemin et body filters),
                     scope-limits.ts (limites de scopes et dialecte regex, refus à la génération)
   crypto/           blob.ts (chiffrement/déchiffrement), client-key.ts (validation clé), share.ts,
-                    bounded.ts (décompression plafonnée), key-cache.ts (cache des clés dérivées),
+                    bounded.ts (décompression plafonnée), base64url.ts, key-cache.ts (cache des clés dérivées),
                     regex-policy.ts (dialecte regex restreint et ancrage, ADR-0010)
-  auth/             spec.ts (AuthSpec + validation), credentials.ts, client.ts (Scalingo), cache.ts
+  auth/             spec.ts (AuthSpec + validation), credentials.ts, client.ts (Scalingo), cache.ts,
+                    terraform-scalingo.ts (échange local, clé dans Authorization, routage,
+                    résolution d'app, réécriture de Location, ADR-0013)
   logs/             feature /logs : config env, blob-id, capture (captureNetwork et
                     captureDetailed, pas dans middleware/), events, ip, store (ring buffer)
   ui/               config-page.tsx (assemble les composants de ui/config/), layout.tsx (logo,
@@ -127,7 +131,9 @@ docs/
 ## Flow proxy
 ```
 Requête, extraire blob (header X-FGP-Blob prioritaire, sinon premier segment URL)
-  vérifier taille blob, extraire X-FGP-Key
+  vérifier taille blob, extraire X-FGP-Key, à défaut la clé portée par Authorization. Cette
+    seconde source ne vaut que si le blob déchiffré est en mode terraform-scalingo, sinon 401
+    missing_key
   pré-filtre gratuit avant PBKDF2 : format de la clé et plancher structurel du blob (64 chars),
     pour ne pas payer la dérivation sur une sonde malformée
   PBKDF2(client_key + server_salt) servi par le cache de dérivation, déchiffrer blob
@@ -141,12 +147,18 @@ Requête, extraire blob (header X-FGP-Blob prioritaire, sinon premier segment UR
     en 403 ip_forbidden, journalisé. L'IP vient de la résolution durcie et sans repli : non
     établie, elle ne franchit aucun filtre
   valider le mode d'auth
+  mode terraform-scalingo seulement : répondre à POST /v1/tokens/exchange sans rien relayer,
+    refuser en 403 scope_denied toute autre écriture de ce chemin et tout chemin dont la forme
+    brute diffère de la canonique, refuser en 403 target_forbidden une target non Scalingo
   lire le corps de façon bornée si un body filter ou la capture detailed le réclame
     (POST/PUT/PATCH/DELETE + JSON), dépassement en 413 payload_too_large. Sans ces deux
     besoins le corps n'est jamais bufferisé et part en flux, ne jamais casser cette propriété.
     Un corps absent ou vide ne refuse jamais sur le Content-Type : le verdict revient aux
     scopes, sinon un seul body filter déclaré ailleurs dans le blob ferait tomber tous les
     DELETE nus, qui sont la forme courante de la méthode
+  mode terraform-scalingo seulement : résoudre /v1/apps/{x} en nom d'app par un GET amont, et
+    présenter ce nom aux scopes. App introuvable, interdite ou hors scope : même 403
+    scope_denied, les distinguer dirait à l'appelant quelles apps existent
   vérifier les scopes via checkRequestAccess : méthode, corps, et le chemin sur DEUX formes,
     brute et canonique. Les deux doivent être autorisées, la forme émise reste la brute.
     La query n'est contrainte que si le scope porte des queryFilters : sans eux elle est
@@ -155,8 +167,10 @@ Requête, extraire blob (header X-FGP-Blob prioritaire, sinon premier segment UR
     après résolution DNS), refus en 403 target_forbidden
   obtenir les credentials
   ces deux dernières étapes sont toujours APRÈS la vérification des scopes, pour qu'un appelant
-    hors scope ne déclenche ni résolution DNS ni appel réseau et n'apprenne rien de la config
-  forward vers config.target : strip des en-têtes de l'appelant (denylist par classe : hop-by-hop,
+    hors scope ne déclenche ni résolution DNS ni appel réseau et n'apprenne rien de la config.
+    Seule exception, la résolution d'app ci-dessus, bornée par l'ADR-0013 D6. Ne pas en ajouter
+  forward vers config.target, ou vers l'API d'auth Scalingo selon le chemin en terraform-scalingo :
+    strip des en-têtes de l'appelant (denylist par classe : hop-by-hop,
     Authorization, Cookie, provenance, Host, X-FGP-*), PUIS pose des en-têtes d'auth du blob.
     Cet ordre est imposé, l'inverser supprimerait l'Authorization légitime issue du blob
   renvoyer réponse upstream telle quelle (status et body jamais transformés). Trois
@@ -164,10 +178,11 @@ Requête, extraire blob (header X-FGP-Blob prioritaire, sinon premier segment UR
     Transfer-Encoding parce qu'il est hop-by-hop, et Content-Encoding avec son
     Content-Length quand le runtime a déjà décodé le corps
   les redirections ne sont pas suivies, un 3xx est forwardé tel quel avec son Location :
-    sans cela la classification de destination ne vaut rien
+    sans cela la classification de destination ne vaut rien. En terraform-scalingo, Location est
+    réécrite vers FGP_PUBLIC_URL ou retirée, quel que soit le status
 ```
 
-**Proxy transparent (ADR-0006)** : toute réponse effectivement reçue de l'upstream est forwardée sans transformation, avec header `X-FGP-Source: upstream`. Les erreurs générées par FGP lui-même portent `X-FGP-Source: proxy` et la shape `{error, message}`. Trois 502 sont légitimes côté proxy : `upstream_unreachable` (fetch throw), `auth_exchange_failed` (échange de token Scalingo échoué) et `auth_addon_failed` (obtention du token d'addon échouée). Les 500 non catchés passent par `app.onError` dans `src/main.ts` vers la shape FGP `{error: "internal_error", ...}`. Ne jamais réintroduire de transformation de status/body upstream.
+**Proxy transparent (ADR-0006)** : toute réponse effectivement reçue de l'upstream est forwardée sans transformation, avec header `X-FGP-Source: upstream`. Les erreurs générées par FGP lui-même portent `X-FGP-Source: proxy` et la shape `{error, message}`. Quatre 502 sont légitimes côté proxy : `upstream_unreachable` (fetch throw), `auth_exchange_failed` (échange de token Scalingo échoué), `auth_addon_failed` (obtention du token d'addon échouée) et `app_resolution_failed` (nom d'app non résolu, mode `terraform-scalingo` seulement). Les 500 non catchés passent par `app.onError` dans `src/main.ts` vers la shape FGP `{error: "internal_error", ...}`. Ne jamais réintroduire de transformation de status/body upstream. Le mode `terraform-scalingo` déroge sur l'en-tête `Location` (ADR-0013 D7). Le provider la suit en y joignant son Bearer, donc la clé FGP partirait chez Scalingo. Ne pas l'étendre aux autres modes.
 
 **En-têtes de codage de la réponse** : la transparence porte sur ce qu'on envoie, pas sur ce que l'amont a dit. `fetch` décode le corps à la réception mais laisse en place les en-têtes qui le décrivaient compressé, donc les relayer serait mentir sur ce qu'on émet, et un client conforme échoue dessus (undici tente un gunzip sur du clair et coupe, un `Content-Length` périmé tronque la réponse). `Content-Encoding` et `Content-Length` sont donc retirés **quand le runtime a effectivement décodé**, jamais systématiquement. La liste est celle de Node et non celle de Deno, qui n'en décodait que deux : `gzip`, `x-gzip`, `deflate`, `br` et `zstd`, et le prédicat porte sur la liste entière des codings, un seul encodage inconnu annulant tout le décodage (`gzip, foo` ressort compressé). Cette liste est une **mesure du runtime**, pas une préférence : la vérifier plutôt que la deviner à chaque montée de version de Node. Sous Deno, un `Range` ou un `Accept-Encoding: identity` sur la requête sortante désactivait le décodage ; sous Node **rien ne le désactive**, le code qui en dépendait a donc disparu. Conséquence mesurée sur un 206 : un flux compressé complet est décodé et relayé entier, un fragment de flux est inflaté en un clair partiel que rien ne distingue d'une réponse légitime, et selon l'endroit de la coupe le corps part en erreur `terminated`. Jamais un corps vide, donc jamais de signal gratuit. Deno relayait le fragment intact. `Content-Range` est retiré avec les deux autres pour cette raison précise : ses offsets décrivent le flux compressé, et le relayer après décodage ferait reconstruire un fichier faux à un client qui télécharge par morceaux. `Transfer-Encoding` est retiré dans tous les cas, il est hop-by-hop et décrit le framing du hop amont, pas le nôtre.
 
@@ -196,7 +211,7 @@ Les points 1 et 2 sont **verrouillés par le test de parité** `tests/testu/env-
 - `FGP_EGRESS_ALLOW_PRIVATE` : interrupteur de **développement uniquement**, désactivé par défaut. `1` coupe la classification des destinations (ADR-0009), jamais le contrôle de forme du `target` ni le `redirect: "manual"`. Actif en production, la garantie de destination tombe et l'instance redevient une SSRF non authentifiée, ouverte sur le réseau privé de l'hébergeur et sur son service de métadonnées. L'avertissement console est écrit au premier contrôle de destination, pas au démarrage : une instance qui n'a encore rien proxyfié reste silencieuse.
 - `SCALINGO_API_URL` : URL de l'API Scalingo pour les helpers list-apps et list-addons, et pour l'obtention du token d'addon (défaut: https://api.osc-fr1.scalingo.com)
 - `SCALINGO_AUTH_URL` : URL du service auth Scalingo pour l'échange de token (défaut: https://auth.scalingo.com)
-- `FGP_PUBLIC_URL` : URL publique de l'instance, utilisée pour les balises `canonical` et `og:url` des pages HTML. FGP est auto-hébergeable et ne peut pas déduire son URL publique de la requête derrière un reverse proxy. Absente, ou qui n'est pas une URL http(s), les deux balises ne sont pas émises.
+- `FGP_PUBLIC_URL` : URL publique de l'instance, utilisée pour les balises `canonical` et `og:url` des pages HTML. FGP est auto-hébergeable et ne peut pas déduire son URL publique de la requête derrière un reverse proxy. Absente, ou qui n'est pas une URL http(s), les deux balises ne sont pas émises. En mode `terraform-scalingo`, elle sert aussi à réécrire `Location`. Absente, ou en `http` hors hôte local, l'en-tête est retiré et le provider n'attend pas la fin des opérations longues.
 - `FGP_GITHUB_REPO` : repo GitHub `owner/name` pour la résolution du SHA de build (défaut: auto-détecté via git remote ou `lsagetlethias/fine-grained-proxy`)
 - `FGP_LOGS_ENABLED` : kill switch feature `/logs`. `1` active la capture et les routes `/logs` + `/logs/stream`, toute autre valeur (ou absence) les désactive (404). `/logs/health` répond toujours. Défaut: désactivé.
 - `FGP_LOGS_BUFFER_NETWORK` : taille du ring buffer des entries network par blob (défaut: 50, borné de 1 à 1000)
@@ -229,6 +244,6 @@ Les points 1 et 2 sont **verrouillés par le test de parité** `tests/testu/env-
 - **OpenAPI** : `GET /api/openapi.json`, spec OpenAPI 3.0 auto-générée depuis le code (schemas Zod)
 - **Swagger UI** : `GET /api/docs`, documentation interactive de l'API
 - **llms.txt** : `GET /llms.txt`, documentation en anglais destinée aux agents LLM (convention llmstxt.org), découvrable par balise `<link rel="describedby">` et header HTTP `Link`
-- **ADR** dans `docs/adr/`, pour les décisions architecturales significatives. Trois d'entre eux contraignent le code avant même de l'écrire et se lisent avant de toucher au réseau, à une limite ou à l'origine d'une requête : **ADR-0009** (politique de sortie du proxy), **ADR-0010** (politique de limites de ressources) et **ADR-0012** (filtrage IP du blob). L'**ADR-0011** (migration Deno vers Node) se lit avant de toucher à l'environnement, aux permissions de lancement ou aux en-têtes de codage de la réponse : il porte le relevé de ce que la migration a coûté. Les ADR 0001 à 0010 décrivent le produit tel qu'il a été décidé et gardent donc leurs références à Deno : c'est un journal, pas un état courant.
+- **ADR** dans `docs/adr/`, pour les décisions architecturales significatives. Quatre d'entre eux contraignent le code avant même de l'écrire et se lisent avant de toucher au réseau, à une limite, à l'origine d'une requête ou au mode `terraform-scalingo` : **ADR-0009** (politique de sortie du proxy), **ADR-0010** (politique de limites de ressources), **ADR-0012** (filtrage IP du blob) et **ADR-0013** (mode `terraform-scalingo`). L'**ADR-0011** (migration Deno vers Node) se lit avant de toucher à l'environnement, aux permissions de lancement ou aux en-têtes de codage de la réponse : il porte le relevé de ce que la migration a coûté. Les ADR 0001 à 0010 décrivent le produit tel qu'il a été décidé et gardent donc leurs références à Deno : c'est un journal, pas un état courant.
 - **ACTIVITY.md** : log d'activité des sessions de dev
 - **MEMORY.md** : mémoire persistante Claude Code, **hors dépôt**, sous `~/.claude/projects/<projet>/memory/`. Ne pas la chercher dans les fichiers versionnés.
