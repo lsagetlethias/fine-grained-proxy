@@ -1,5 +1,9 @@
 # Changelog
 
+## 23 décembre 2026
+
+- Le pied de page affiche la version de FGP à côté du commit, avec un lien vers ses notes de version
+
 ## 13 décembre 2026
 
 - **Opérateurs** : les réglages numériques ont désormais un plafond : `FGP_LOGS_BUFFER_NETWORK` 1000, `FGP_LOGS_BUFFER_DETAILED` 200, `FGP_LOGS_INACTIVITY_MIN` 1440, `FGP_LOGS_DETAILED_MAX_KB` 512, `FGP_TRUSTED_PROXY_HOPS` 16, `PORT` 65535. Une valeur au-dessus retombe sur le défaut, sans faire échouer le démarrage : une instance configurée trop haut tourne avec le défaut. Seul `PORT` écrit un avertissement en console
