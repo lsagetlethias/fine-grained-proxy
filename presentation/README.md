@@ -5,6 +5,8 @@ Format ~25 min, public mixte dev/secu, demo integree UI + terminal.
 
 ## Lancer le deck
 
+Demande pnpm 12, voir les [prerequis du README racine](../README.md#prerequis).
+
 ```bash
 cd presentation
 pnpm install
