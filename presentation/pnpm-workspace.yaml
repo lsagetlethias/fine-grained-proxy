@@ -1,3 +1,6 @@
 allowBuilds:
   esbuild: true
   vue-demi: true
+permissions:
+  '@slidev/cli':
+    skills: false
