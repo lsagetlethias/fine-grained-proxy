@@ -248,6 +248,20 @@ test("terraform: aucune variante de l'echange n'atteint l'amont", async () => {
   assertEquals(calls.length, 0);
 });
 
+test("terraform: un echappement invalide ne masque pas le reste du chemin", async () => {
+  const blob = await makeBlob({ scopes: ["*:*"] });
+  for (const path of [
+    "/v1/tokens/%65xchange%FF",
+    "/v1/%FF/..%2Ftokens/exchange",
+    "/v1/apps/mon-app/%FF/..%2F..%2Fautre-app",
+    "/v1/regions/%",
+  ]) {
+    const res = await send(blob, path, "POST");
+    assertEquals([path, res.status, await errorOf(res)], [path, 403, "scope_denied"]);
+  }
+  assertEquals(calls.length, 0);
+});
+
 test("terraform: Authorization ne porte la cle que pour ce mode", async () => {
   const jwt = await jwtFor(await makeBlob());
   const other = await makeBlob({ auth: "scalingo-exchange", scopes: ["*:*"] });
