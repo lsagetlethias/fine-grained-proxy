@@ -507,3 +507,10 @@ Une vingtaine de commits sur la journée, de deux natures qui ne se mélangent p
   - **Biome reste en 2.6.11.** La 2.6.12 date de la veille, pnpm l'écarte encore à cause de son délai de sécurité
   - **La montée se publie en 1.1.1, par un commit `fix(deps)`, parce qu'elle est de sécurité.** hono 5.0.3 et 5.0.5 corrigent cinq avis, dont trois sur `validator()` et les réponses `HEAD` d'une route en flux, deux fonctions que FGP utilise. Le lot a été mergé en `chore(deps)`, un type que release-please ignore : aucune PR de release, donc aucune image Docker avec le correctif. Une montée ordinaire reste en `chore(deps)`
   - **Node n'attend pas cette release.** Les CVE corrigées par Node 26.15.0 le sont déjà dans l'image 1.1.0 publiée, qui embarque cette version. La 26.15.1 n'est pas une version de sécurité
+
+## 2026-12-23 : version dans le pied de page
+
+- **Changements** :
+  - Le pied de page de la configuration affiche la version, liée à sa release GitHub, à côté du SHA. Sur mobile, les deux passent sur une seconde ligne
+- **Décisions** :
+  - La version vient de `package.json`, intégrée au bundle par esbuild. Une lecture à l'exécution échouerait en production, où seul `static/` est lisible

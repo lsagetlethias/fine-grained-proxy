@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { assertEquals, assertStringIncludes } from "../../_assert.ts";
@@ -231,4 +232,17 @@ test("§12.13: la note query n'a pas de titre", () => {
 
   // L'icone est decorative : la gravite doit rester deductible du texte seul.
   assertStringIncludes(note, 'aria-hidden="true"');
+});
+
+test("pied de page: la version de package.json pointe vers sa release, a cote du commit", () => {
+  const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+  const page = String(ConfigPage({ commitHash: "abcdef1" }));
+  const footer = page.slice(page.indexOf("<footer"));
+
+  assertStringIncludes(
+    footer,
+    `href="https://github.com/lsagetlethias/fine-grained-proxy/releases/tag/v${version}"`,
+  );
+  assertStringIncludes(footer.replace(/<[^>]+>/g, ""), `v${version}`);
+  assertStringIncludes(footer, "/commit/abcdef1");
 });
