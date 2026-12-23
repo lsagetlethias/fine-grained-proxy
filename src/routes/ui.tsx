@@ -19,6 +19,7 @@ import {
 } from "../auth/client.ts";
 import {
   forgetAppsAfterWrite,
+  forgetRejectedBearer,
   isExchangeRequest,
   isPathAccepted,
   isScalingoTarget,
@@ -34,7 +35,7 @@ import {
   validateAuthSpecLimits,
   validateAuthSpecShape,
 } from "../auth/spec.ts";
-import { obtainAddonToken } from "../auth/credentials.ts";
+import { obtainAddonToken, obtainBearerViaExchange } from "../auth/credentials.ts";
 import { validateScopeLimits, validateScopePatterns } from "../middleware/scope-limits.ts";
 import { MAX_IP_FILTERS, validateIpFilters } from "../middleware/ip-filter.ts";
 import { resolveRequestIp } from "../net/client-ip.ts";
@@ -1023,7 +1024,8 @@ uiRoutes.openapi(generateRoute, async (c) => {
     return c.json(
       {
         error: "invalid_target" as const,
-        message: "Target must be a Scalingo host for the terraform-scalingo auth mode",
+        message:
+          "Target must be an HTTPS Scalingo host without a base path for the terraform-scalingo auth mode",
       },
       400,
     );
@@ -1340,7 +1342,9 @@ uiRoutes.openapi(testProxyRoute, async (c) => {
     }
   } else if (auth === "scalingo-exchange" || isTerraform) {
     try {
-      const bearer = await exchangeToken(secret);
+      const bearer = isTerraform
+        ? await obtainBearerViaExchange(secret)
+        : await exchangeToken(secret);
       headers.set("Authorization", `Bearer ${bearer}`);
     } catch {
       return c.json({ allowed: true, reason: "auth_exchange_failed" }, 200);
@@ -1380,6 +1384,7 @@ uiRoutes.openapi(testProxyRoute, async (c) => {
     // sert a la diagnostiquer, et masquerait le vrai defaut.
     throw err;
   }
+  if (isTerraform) forgetRejectedBearer(res.status, headers.get("Authorization"));
 
   let responseBody: unknown;
   try {

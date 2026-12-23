@@ -142,7 +142,8 @@ export function isPathAccepted(path: string): boolean {
 export function isScalingoTarget(target: string): boolean {
   const parsed = parseTargetUrl(target);
   if ("error" in parsed || parsed.url.pathname !== "/") return false;
-  return isScalingoHost(target) || isOperatorScalingoUrl(target);
+  if (isOperatorScalingoUrl(target)) return true;
+  return parsed.url.protocol === "https:" && isScalingoHost(target);
 }
 
 export function upstreamBaseFor(path: string, target: string): string {
@@ -155,10 +156,35 @@ export function upstreamBaseFor(path: string, target: string): string {
 class AppResolutionError extends Error {}
 class BearerRejectedError extends Error {}
 
-async function fetchAppName(bearer: string, target: URL, identifier: string): Promise<string> {
+// La resolution DNS n'ecoute pas le signal, et un echange partage peut avoir ete lance par un
+// autre appelant sans delai : l'attente elle-meme est donc interrompue.
+async function beforeDeadline<T>(
+  deadline: AbortSignal,
+  work: Promise<T>,
+  expired: Error,
+): Promise<T> {
+  let onAbort = () => {};
+  const expiry = new Promise<never>((_, reject) => {
+    onAbort = () => reject(expired);
+    if (deadline.aborted) onAbort();
+    else deadline.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([work, expiry]);
+  } finally {
+    deadline.removeEventListener("abort", onAbort);
+  }
+}
+
+async function fetchAppName(
+  bearer: string,
+  target: URL,
+  identifier: string,
+  deadline: AbortSignal,
+): Promise<string> {
   const response = await egressFetch(buildUpstreamUrl(target, `/v1/apps/${identifier}`, ""), {
     headers: { Authorization: `Bearer ${bearer}`, Accept: "application/json" },
-    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+    signal: deadline,
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -180,9 +206,13 @@ async function fetchAppName(bearer: string, target: URL, identifier: string): Pr
   return name;
 }
 
-async function obtainBearer(token: string): Promise<string> {
+async function obtainBearer(token: string, deadline: AbortSignal): Promise<string> {
   try {
-    return await obtainBearerViaExchange(token);
+    return await beforeDeadline(
+      deadline,
+      obtainBearerViaExchange(token, deadline),
+      new TokenExchangeError("token exchange timed out"),
+    );
   } catch (err) {
     if (err instanceof EgressFailure) throw new TokenExchangeError("token exchange unreachable");
     throw err;
@@ -190,15 +220,27 @@ async function obtainBearer(token: string): Promise<string> {
 }
 
 // Un bearer revoque avant sa fin de vie resterait sinon en cache jusqu'a 55 minutes.
-async function lookupAppName(token: string, target: URL, identifier: string): Promise<string> {
-  const bearer = await obtainBearer(token);
+async function lookupAppName(
+  token: string,
+  target: URL,
+  identifier: string,
+  deadline: AbortSignal,
+): Promise<string> {
+  const attempt = (bearer: string) =>
+    beforeDeadline(
+      deadline,
+      fetchAppName(bearer, target, identifier, deadline),
+      new AppResolutionError("app lookup timed out"),
+    );
+
+  const bearer = await obtainBearer(token, deadline);
   try {
-    return await fetchAppName(bearer, target, identifier);
+    return await attempt(bearer);
   } catch (err) {
     if (!(err instanceof BearerRejectedError)) throw err;
     bearerCache.deleteValue(bearer);
   }
-  return await fetchAppName(await obtainBearer(token), target, identifier);
+  return await attempt(await obtainBearer(token, deadline));
 }
 
 // Rend le chemin a presenter aux scopes, ou l'app est designee par son nom. Tout identifiant
@@ -218,9 +260,10 @@ export async function resolveScopePath(
 
   const token = config.token ?? "";
   const cacheKey = await hashToken(token, target.url.href, identifier);
+  const deadline = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
   try {
     const name = await cachedSingleflight(appNameCache, cacheKey, () =>
-      lookupAppName(token, target.url, identifier),
+      lookupAppName(token, target.url, identifier, deadline),
     );
     return name === APP_NOT_VISIBLE
       ? { denial: SCOPE_DENIED }

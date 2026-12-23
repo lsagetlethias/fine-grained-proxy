@@ -54,7 +54,7 @@ Dans ce mode, un chemin dont la forme brute diffère de la forme canonique est r
 
 ### D5 : la target doit être un hôte Scalingo
 
-Le token Scalingo réel est échangé puis envoyé avant que les scopes aient parlé. La target doit donc être un hôte Scalingo, ou l'URL déclarée par l'opérateur dans `SCALINGO_API_URL`. Sinon : 400 à la génération, 403 `target_forbidden` au proxy.
+Le token Scalingo réel est échangé puis envoyé avant que les scopes aient parlé. La target doit donc être un hôte Scalingo en `https`, ou l'URL déclarée par l'opérateur dans `SCALINGO_API_URL`. Sinon : 400 à la génération, 403 `target_forbidden` au proxy.
 
 Une target avec un chemin de base est refusée de la même façon. Il décalerait tous les contrôles de chemin : avec `https://auth.scalingo.com/v1`, l'échange de token s'atteindrait par `/tokens/exchange`.
 
@@ -70,11 +70,11 @@ Cet appel est accepté avant les scopes parce qu'il est borné :
 - **Forme** : un seul `GET`, vers une seule route, sur une target contrainte par D5. `{x}` et le nom rendu suivent `^[A-Za-z0-9_-]{1,64}$`.
 - **Information** : une app introuvable, interdite ou hors scope donne le même 403 `scope_denied`. Le nom résolu n'est jamais rendu.
 - **Coût** : cache de 30 secondes et 1000 entrées, requêtes simultanées mutualisées. Une app introuvable ou interdite est gardée aussi, sinon le nombre d'appels amont et la latence la distingueraient d'une app hors scope.
-- **Durée et taille** : 10 secondes au plus, réponse lue dans la limite de 128 Ko.
+- **Durée et taille** : 10 secondes au plus pour toute la recherche, échange de token, résolution DNS et second essai compris. Réponse lue dans la limite de 128 Ko.
 
 Les autres échecs de résolution donnent 502 `app_resolution_failed`.
 
-Le cache des noms est vidé en entier après toute création, modification ou suppression d'app passée par la même instance, renommage compris, même sans réponse de l'amont. Une recherche en cours à ce moment n'écrit plus dans le cache. Un changement fait ailleurs est vu au plus tard 30 secondes après.
+Le cache des noms est vidé en entier après toute création, modification ou suppression d'app passée par la même instance, renommage compris, même sans réponse de l'amont. Une recherche en cours à ce moment est refaite, et les requêtes qui l'attendaient reçoivent le nouveau résultat. Un changement fait ailleurs est vu au plus tard 30 secondes après.
 
 Si Scalingo répond 401 à la recherche, le bearer en cache est retiré et la recherche rejouée une fois. Un 401 sur la requête relayée retire aussi le bearer, sans rejouer la requête.
 

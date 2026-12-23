@@ -926,9 +926,9 @@ provider "scalingo" {
 
 **Routage.** `/v1/regions`, `scm_integrations`, `keys`, `users`, `tokens` et `organizations` vont vers `SCALINGO_AUTH_URL`. Le reste va vers la target. Un chemin non canonique est refusé en 403 `scope_denied`.
 
-**Target.** Elle doit être un hôte Scalingo ou celui de `SCALINGO_API_URL`, sans chemin de base. Sinon : 400 `invalid_target` à la génération, 403 `target_forbidden` au proxy.
+**Target.** Elle doit être un hôte Scalingo en `https`, ou celui de `SCALINGO_API_URL`, sans chemin de base. Sinon : 400 `invalid_target` à la génération, 403 `target_forbidden` au proxy.
 
-**Nom de l'app.** Pour `/v1/apps/{x}` et ses sous-chemins, FGP lit le nom de l'app chez Scalingo, puis vérifie les scopes sur `/v1/apps/{nom}/...`. La requête émise garde le chemin d'origine. La lecture dure 10 secondes au plus et sa réponse est limitée à 128 Ko.
+**Nom de l'app.** Pour `/v1/apps/{x}` et ses sous-chemins, FGP lit le nom de l'app chez Scalingo, puis vérifie les scopes sur `/v1/apps/{nom}/...`. La requête émise garde le chemin d'origine. La lecture dure 10 secondes au plus, échange de token et second essai compris, et sa réponse est limitée à 128 Ko.
 
 | Résultat de la lecture | Réponse |
 |------------------------|---------|

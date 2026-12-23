@@ -5293,7 +5293,7 @@ Reference : `docs/specs.md` §11.1.6, ADR-0013. Tests : `tests/testi/terraform-s
 
 ### AC-69.12 Target hors Scalingo
 
-**Given** une target `https://example.com`
+**Given** une target `https://example.com`, ou un hote Scalingo en `http`
 **When** on appelle le proxy, puis `POST /api/generate`
 **Then** la reponse est `403 target_forbidden` au proxy sans appel amont, et `400 invalid_target` a la generation
 
@@ -5307,7 +5307,7 @@ Reference : `docs/specs.md` §11.1.6, ADR-0013. Tests : `tests/testi/terraform-s
 
 **Given** une configuration `terraform-scalingo`
 **When** on appelle `POST /api/test-proxy`
-**Then** le verdict est celui du proxy pour la meme requete
+**Then** le verdict est celui du proxy pour la meme requete, avec le meme bearer en cache. Un 401 de l'amont le retire
 
 ### AC-69.15 Target avec un chemin de base
 
@@ -5325,7 +5325,7 @@ Reference : `docs/specs.md` §11.1.6, ADR-0013. Tests : `tests/testi/terraform-s
 
 **Given** une recherche de nom partie avant un renommage hors scope
 **When** elle se termine apres lui
-**Then** l'appel suivant par ID est refuse en `403 scope_denied`
+**Then** elle est refaite, et la requete en attente comme l'appel suivant par ID sont refuses en `403 scope_denied`
 
 ### AC-69.18 Verdict local de l'interface
 
@@ -5347,9 +5347,9 @@ Reference : `docs/specs.md` §11.1.6, ADR-0013. Tests : `tests/testi/terraform-s
 
 ### AC-69.21 Recherche bornee
 
-**Given** une reponse de recherche de plus de 128 Ko, vide ou illisible, ou sans reponse apres 10 secondes
+**Given** une reponse de recherche de plus de 128 Ko, vide ou illisible, ou sans reponse apres 10 secondes, echange de token et second essai compris
 **When** le client appelle `/v1/apps/{id}`
-**Then** la reponse est `502 app_resolution_failed`
+**Then** la reponse est `502 app_resolution_failed`, ou `502 auth_exchange_failed` si l'echange est en cause
 
 ### AC-69.22 Memes appels pour tous les refus
 

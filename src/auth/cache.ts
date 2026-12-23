@@ -101,14 +101,13 @@ export function cachedSingleflight(
   const pending = cache.getInflight(key);
   if (pending) return pending;
 
-  // Une promesse que `reset` a evincee ne touche plus au cache : son resultat date d'avant
-  // l'invalidation, et la cle peut deja porter une recherche plus recente.
+  // Le resultat d'une promesse que `reset` a evincee date d'avant l'invalidation : il n'est ni
+  // memorise ni rendu aux requetes en attente, qui suivent une recherche plus recente.
   const promise: Promise<string> = produce().then(
     (value) => {
-      if (cache.getInflight(key) === promise) {
-        cache.set(key, value);
-        cache.deleteInflight(key);
-      }
+      if (cache.getInflight(key) !== promise) return cachedSingleflight(cache, key, produce);
+      cache.set(key, value);
+      cache.deleteInflight(key);
       return value;
     },
     (err) => {

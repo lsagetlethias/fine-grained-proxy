@@ -24,7 +24,7 @@ JSON shape \`{"error": "...", "message": "..."}\`. Every response carries the
 \`X-FGP-Source\` header: \`upstream\` when the payload comes from the target API,
 \`proxy\` when FGP produced it. Use that header to decide who to blame and whether
 retrying makes sense. Redirects are not followed: a 3xx reaches the caller
-unchanged, \`Location\` included. A blob is bound to one target host, so following
+unchanged, \`Location\` included, except in \`terraform-scalingo\` mode (see below). A blob is bound to one target host, so following
 one would silently send the upstream credentials to a host nobody scoped.
 
 Calling a proxied endpoint. Two equivalent transports:
@@ -64,9 +64,13 @@ Authentication modes, set in the \`auth\` field of the blob:
   \`auth_api_url\` to \`${base}/{blob}\`, and \`region\` to an empty string. FGP
   answers \`POST /v1/tokens/exchange\` itself with a JWT holding the client key,
   then reads the key from that JWT. The JWT is as sensitive as \`X-FGP-Key\`.
-  The target must be a Scalingo host. Scopes name apps by name, even when the
+  The target must be an HTTPS Scalingo host without a base path. Scopes name apps by name, even when the
   request carries an app ID: FGP looks the name up first. The Scalingo database
-  API is not covered.
+  API is not covered. In this mode only, \`Location\` is rewritten to the FGP
+  URL so that the provider never sends its key to another host. This requires
+  the operator to set \`FGP_PUBLIC_URL\` in HTTPS (HTTP is accepted for a local
+  host only). Otherwise \`Location\` is removed, and the provider does not wait
+  for long operations to finish.
 - \`header:{name}\`: sends \`{name}: {token}\`, for APIs that do not use
   \`Authorization\`.
 - \`{"type": "headers", "headers": [{"name": "...", "value": "..."}]}\`: sends

@@ -1,9 +1,12 @@
 import { addonTokenCache, bearerCache, cachedSingleflight, hashToken } from "./cache.ts";
 import { exchangeToken, fetchAddonToken, resolveScalingoApiUrl } from "./client.ts";
 
-export async function obtainBearerViaExchange(apiToken: string): Promise<string> {
+export async function obtainBearerViaExchange(
+  apiToken: string,
+  signal?: AbortSignal,
+): Promise<string> {
   const cacheKey = await hashToken(apiToken);
-  return await cachedSingleflight(bearerCache, cacheKey, () => exchangeToken(apiToken));
+  return await cachedSingleflight(bearerCache, cacheKey, () => exchangeToken(apiToken, signal));
 }
 
 export async function obtainAddonToken(

@@ -305,8 +305,11 @@ test("terraform: X-FGP-Key reste accepte et la cle ne part jamais en amont", asy
 });
 
 test("terraform: une cible hors Scalingo est refusee au proxy et a la generation", async () => {
-  const res = await send(await makeBlob({ target: "https://example.com" }), "/v1/projects");
-  assertEquals([res.status, await errorOf(res)], [403, "target_forbidden"]);
+  const refusedTargets = ["https://example.com", TARGET.replace("https:", "http:")];
+  for (const target of refusedTargets) {
+    const res = await send(await makeBlob({ target }), "/v1/projects");
+    assertEquals([res.status, await errorOf(res)], [403, "target_forbidden"]);
+  }
   assertEquals(calls.length, 0);
 
   const generate = (target: string) =>
@@ -321,9 +324,11 @@ test("terraform: une cible hors Scalingo est refusee au proxy et a la generation
         ttl: 3600,
       }),
     });
-  const refused = await generate("https://example.com");
-  assertEquals(refused.status, 400);
-  assertEquals(((await refused.json()) as { error: string }).error, "invalid_target");
+  for (const target of refusedTargets) {
+    const refused = await generate(target);
+    assertEquals(refused.status, 400);
+    assertEquals(((await refused.json()) as { error: string }).error, "invalid_target");
+  }
   assertEquals((await generate(TARGET)).status, 200);
 });
 
@@ -448,7 +453,7 @@ function holdFirstLookup(): { started: Promise<void>; release: () => void } {
   return { started: started.promise, release: () => gate.resolve() };
 }
 
-test("terraform: une recherche partie avant un renommage ne remet pas l'ancien nom en cache", async () => {
+test("terraform: une recherche partie avant un renommage ne sert plus l'ancien nom", async () => {
   const blob = await makeBlob();
   const lookup = holdFirstLookup();
   const slow = send(blob, `/v1/apps/${APP_ID}/variables`);
@@ -457,7 +462,8 @@ test("terraform: une recherche partie avant un renommage ne remet pas l'ancien n
   assertEquals((await send(blob, "/v1/apps/mon-app/rename", "POST")).status, 202);
   names.set(APP_ID, "renommee");
   lookup.release();
-  await slow;
+  const waiting = await slow;
+  assertEquals([waiting.status, await errorOf(waiting)], [403, "scope_denied"]);
 
   const res = await send(blob, `/v1/apps/${APP_ID}/variables`);
   assertEquals([res.status, await errorOf(res)], [403, "scope_denied"]);
@@ -514,6 +520,73 @@ test("terraform: la resolution porte un delai et borne la reponse lue", async ()
     signals.every((signal) => signal instanceof AbortSignal),
     true,
   );
+});
+
+test("terraform: un seul delai couvre l'echange, la recherche et le second essai", async () => {
+  const inner = globalThis.fetch;
+  const originalTimeout = AbortSignal.timeout;
+  let budgets = 0;
+  AbortSignal.timeout = () => {
+    budgets++;
+    return originalTimeout.call(AbortSignal, 50);
+  };
+  // Le minuteur d'AbortSignal.timeout ne retient pas la boucle d'evenements.
+  const keepAlive = setTimeout(() => {}, 10_000);
+
+  let exchanges = 0;
+  let lookups = 0;
+  const hangWhen = (exchange: number, lookup: number) => {
+    _resetStoreForTests();
+    budgets = exchanges = lookups = 0;
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      const isExchange = String(input).endsWith("/v1/tokens/exchange");
+      const hangs = isExchange ? ++exchanges === exchange : ++lookups === lookup;
+      return hangs ? new Promise(() => {}) : inner(input, init);
+    }) as typeof globalThis.fetch;
+  };
+
+  try {
+    const blob = await makeBlob();
+    for (const [exchange, lookup, code] of [
+      [1, 0, "auth_exchange_failed"],
+      [0, 1, "app_resolution_failed"],
+      [2, 0, "auth_exchange_failed"],
+      [0, 2, "app_resolution_failed"],
+    ] as const) {
+      hangWhen(exchange, lookup);
+      rejectedBearer = exchange === 2 || lookup === 2 ? "vrai-bearer" : null;
+      const res = await send(blob, `/v1/apps/${APP_ID}`);
+      assertEquals([res.status, await errorOf(res)], [502, code]);
+      assertEquals(budgets, 1);
+    }
+  } finally {
+    AbortSignal.timeout = originalTimeout;
+    clearTimeout(keepAlive);
+  }
+});
+
+test("terraform: /api/test-proxy partage le bearer en cache et retire celui refuse en 401", async () => {
+  const run = async () => {
+    const res = await app.request("/api/test-proxy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: "tk-us-reel",
+        target: TARGET,
+        auth: "terraform-scalingo",
+        scopes: ["GET:/v1/regions"],
+        method: "GET",
+        path: "/v1/regions",
+      }),
+    });
+    return ((await res.json()) as { upstream: { status: number } }).upstream.status;
+  };
+  const exchanges = () => calls.length - forwarded().length;
+
+  assertEquals([await run(), await run(), exchanges()], [202, 202, 1]);
+  rejectedBearer = "vrai-bearer";
+  bearer = "nouveau-bearer";
+  assertEquals([await run(), await run(), exchanges()], [401, 202, 2]);
 });
 
 test("terraform: app inconnue ou hors scope, une seule recherche chacune", async () => {

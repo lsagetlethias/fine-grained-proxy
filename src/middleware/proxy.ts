@@ -373,7 +373,12 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
     }
     if (!isScalingoTarget(config.target)) {
       return await finish(
-        jsonError(c, 403, "target_forbidden", "Target must be a Scalingo host for this auth mode"),
+        jsonError(
+          c,
+          403,
+          "target_forbidden",
+          "Target must be an HTTPS Scalingo host without a base path for this auth mode",
+        ),
       );
     }
   }

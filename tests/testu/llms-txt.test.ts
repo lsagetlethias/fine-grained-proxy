@@ -179,6 +179,12 @@ test("AC-40.8: les sept modes d'authentification sont nommes", () => {
   }
 });
 
+test("llms.txt documente la reecriture de Location du mode terraform-scalingo", () => {
+  const flat = doc.replace(/\s+/g, " ");
+  assertStringIncludes(flat, "except in `terraform-scalingo` mode");
+  assertStringIncludes(flat, "`FGP_PUBLIC_URL` in HTTPS");
+});
+
 test("AC-40.9: les liens absolus suivent l'origine passee au rendu", () => {
   const other = renderLlmsTxt("https://autre.example.org");
 

@@ -43,7 +43,7 @@ export function resolveScalingoAuthUrl(): string {
 
 export class TokenExchangeError extends Error {}
 
-export async function exchangeToken(apiToken: string): Promise<string> {
+export async function exchangeToken(apiToken: string, signal?: AbortSignal): Promise<string> {
   const credentials = btoa(`:${apiToken}`);
 
   const response = await egressFetch(new URL(`${resolveScalingoAuthUrl()}/v1/tokens/exchange`), {
@@ -52,6 +52,7 @@ export async function exchangeToken(apiToken: string): Promise<string> {
       Authorization: `Basic ${credentials}`,
       "Content-Type": "application/json",
     },
+    signal,
   });
 
   if (!response.ok) {
