@@ -5293,7 +5293,7 @@ Reference : `docs/specs.md` §11.1.6, ADR-0013. Tests : `tests/testi/terraform-s
 
 ### AC-69.12 Target hors Scalingo
 
-**Given** une target `https://example.com`, ou un hote Scalingo en `http`
+**Given** une target `https://example.com`, ou un hote Scalingo en `http`, meme declare dans `SCALINGO_API_URL`
 **When** on appelle le proxy, puis `POST /api/generate`
 **Then** la reponse est `403 target_forbidden` au proxy sans appel amont, et `400 invalid_target` a la generation
 
@@ -5347,7 +5347,7 @@ Reference : `docs/specs.md` §11.1.6, ADR-0013. Tests : `tests/testi/terraform-s
 
 ### AC-69.21 Recherche bornee
 
-**Given** une reponse de recherche de plus de 128 Ko, vide ou illisible, ou sans reponse apres 10 secondes, echange de token et second essai compris
+**Given** une reponse de recherche de plus de 128 Ko, vide ou illisible, ou sans reponse apres 10 secondes, echange de token, second essai et attente d'une recherche refaite compris
 **When** le client appelle `/v1/apps/{id}`
 **Then** la reponse est `502 app_resolution_failed`, ou `502 auth_exchange_failed` si l'echange est en cause
 

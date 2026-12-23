@@ -142,8 +142,8 @@ export function isPathAccepted(path: string): boolean {
 export function isScalingoTarget(target: string): boolean {
   const parsed = parseTargetUrl(target);
   if ("error" in parsed || parsed.url.pathname !== "/") return false;
-  if (isOperatorScalingoUrl(target)) return true;
-  return parsed.url.protocol === "https:" && isScalingoHost(target);
+  if (isScalingoHost(target)) return parsed.url.protocol === "https:";
+  return isOperatorScalingoUrl(target);
 }
 
 export function upstreamBaseFor(path: string, target: string): string {
@@ -262,8 +262,12 @@ export async function resolveScopePath(
   const cacheKey = await hashToken(token, target.url.href, identifier);
   const deadline = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
   try {
-    const name = await cachedSingleflight(appNameCache, cacheKey, () =>
-      lookupAppName(token, target.url, identifier, deadline),
+    const name = await cachedSingleflight(
+      appNameCache,
+      cacheKey,
+      () => lookupAppName(token, target.url, identifier, deadline),
+      // La recherche plus recente porte le delai de la requete qui l'a lancee, plus tardif.
+      (newer) => beforeDeadline(deadline, newer, new AppResolutionError("app lookup timed out")),
     );
     return name === APP_NOT_VISIBLE
       ? { denial: SCOPE_DENIED }

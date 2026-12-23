@@ -92,6 +92,7 @@ export function cachedSingleflight(
   cache: TokenCache,
   key: string,
   produce: () => Promise<string>,
+  waitForNewer: (newer: Promise<string>) => Promise<string> = (newer) => newer,
 ): Promise<string> {
   cache.clearExpired();
 
@@ -105,7 +106,9 @@ export function cachedSingleflight(
   // memorise ni rendu aux requetes en attente, qui suivent une recherche plus recente.
   const promise: Promise<string> = produce().then(
     (value) => {
-      if (cache.getInflight(key) !== promise) return cachedSingleflight(cache, key, produce);
+      if (cache.getInflight(key) !== promise) {
+        return waitForNewer(cachedSingleflight(cache, key, produce, waitForNewer));
+      }
       cache.set(key, value);
       cache.deleteInflight(key);
       return value;

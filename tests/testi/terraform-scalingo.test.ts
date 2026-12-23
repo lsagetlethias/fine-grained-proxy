@@ -453,6 +453,19 @@ function holdFirstLookup(): { started: Promise<void>; release: () => void } {
   return { started: started.promise, release: () => gate.resolve() };
 }
 
+test("terraform: un hote Scalingo en http est refuse meme declare par l'operateur", async () => {
+  const target = TARGET.replace("https:", "http:");
+  process.env.SCALINGO_API_URL = target;
+  const refused = await send(await makeBlob({ target }), "/v1/apps/mon-app/variables");
+  assertEquals([refused.status, await errorOf(refused)], [403, "target_forbidden"]);
+  assertEquals(calls.length, 0);
+
+  process.env.SCALINGO_API_URL = "http://localhost:4101";
+  const mock = await makeBlob({ target: "http://localhost:4101" });
+  const accepted = await send(mock, "/v1/apps/mon-app/variables");
+  assertEquals(accepted.headers.get("X-FGP-Source"), "upstream");
+});
+
 test("terraform: une recherche partie avant un renommage ne sert plus l'ancien nom", async () => {
   const blob = await makeBlob();
   const lookup = holdFirstLookup();
@@ -467,6 +480,53 @@ test("terraform: une recherche partie avant un renommage ne sert plus l'ancien n
 
   const res = await send(blob, `/v1/apps/${APP_ID}/variables`);
   assertEquals([res.status, await errorOf(res)], [403, "scope_denied"]);
+});
+
+test("terraform: attendre une recherche refaite ne depasse pas le delai de la requete", async () => {
+  const inner = globalThis.fetch;
+  const originalTimeout = AbortSignal.timeout;
+  const deadlines: AbortController[] = [];
+  AbortSignal.timeout = () => {
+    const controller = new AbortController();
+    deadlines.push(controller);
+    return controller.signal;
+  };
+  const gates = [0, 1].map(() => ({
+    started: Promise.withResolvers<void>(),
+    release: Promise.withResolvers<void>(),
+  }));
+  let lookups = 0;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const response = await inner(input, init);
+    if (!String(input).endsWith(`/v1/apps/${APP_ID}`)) return response;
+    const gate = gates[lookups++];
+    gate?.started.resolve();
+    await gate?.release.promise;
+    return response;
+  }) as typeof globalThis.fetch;
+
+  let safety: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const blob = await makeBlob();
+    const first = send(blob, `/v1/apps/${APP_ID}/variables`);
+    await gates[0].started.promise;
+    await send(blob, "/v1/apps/mon-app/rename", "POST");
+    const second = send(blob, `/v1/apps/${APP_ID}/variables`);
+    await gates[1].started.promise;
+
+    gates[0].release.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    deadlines[0].abort();
+    safety = setTimeout(() => gates[1].release.resolve(), 500);
+
+    const late = await first;
+    assertEquals([late.status, await errorOf(late)], [502, "app_resolution_failed"]);
+    gates[1].release.resolve();
+    assertEquals((await second).status, 202);
+  } finally {
+    clearTimeout(safety);
+    AbortSignal.timeout = originalTimeout;
+  }
 });
 
 test("terraform: un bearer revoque est renouvele pendant la resolution", async () => {
