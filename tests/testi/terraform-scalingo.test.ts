@@ -455,9 +455,12 @@ function holdFirstLookup(): { started: Promise<void>; release: () => void } {
 
 test("terraform: un hote Scalingo en http est refuse meme declare par l'operateur", async () => {
   const target = TARGET.replace("https:", "http:");
-  process.env.SCALINGO_API_URL = target;
-  const refused = await send(await makeBlob({ target }), "/v1/apps/mon-app/variables");
-  assertEquals([refused.status, await errorOf(refused)], [403, "target_forbidden"]);
+  for (const variant of [target, `${target}.`]) {
+    process.env.SCALINGO_API_URL = variant;
+    const blob = await makeBlob({ target: variant });
+    const refused = await send(blob, "/v1/apps/mon-app/variables");
+    assertEquals([refused.status, await errorOf(refused)], [403, "target_forbidden"], variant);
+  }
   assertEquals(calls.length, 0);
 
   process.env.SCALINGO_API_URL = "http://localhost:4101";

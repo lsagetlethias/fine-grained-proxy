@@ -24,7 +24,9 @@ export function resolveScalingoApiUrl(apiUrl?: string): string {
 export function isScalingoHost(rawUrl: string): boolean {
   const parsed = parseTargetUrl(rawUrl);
   if ("error" in parsed) return false;
-  return parsed.url.hostname === "scalingo.com" || parsed.url.hostname.endsWith(".scalingo.com");
+  // Un point final designe le meme hote DNS.
+  const hostname = parsed.url.hostname.replace(/\.$/, "");
+  return hostname === "scalingo.com" || hostname.endsWith(".scalingo.com");
 }
 
 // Les valeurs d'origine operateur ne viennent pas d'un appelant : elles echappent a la
