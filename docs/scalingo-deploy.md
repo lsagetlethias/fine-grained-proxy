@@ -18,7 +18,7 @@ scalingo create fgp-proxy
 
 Rien a configurer. La presence de `package.json` a la racine suffit a la detection du buildpack Node.
 
-Le gestionnaire de paquets vient du champ `packageManager` de `package.json` (`pnpm@10.24.0`) et du `pnpm-lock.yaml`. **Verifiez dans le log de build que c'est bien pnpm qui installe**, et pas un `npm install` qui ignorerait le lockfile : le support de pnpm depend de la version du buildpack, et une installation hors lockfile n'est pas la meme que celle que la CI a verifiee.
+Le gestionnaire de paquets vient du champ `packageManager` de `package.json` et du `pnpm-lock.yaml`. **Verifiez dans le log de build que c'est bien pnpm qui installe**, et pas un `npm install` qui ignorerait le lockfile : le support de pnpm depend de la version du buildpack, et une installation hors lockfile n'est pas la meme que celle que la CI a verifiee.
 
 ### 3. La phase de build doit produire les assets ET le bundle serveur
 

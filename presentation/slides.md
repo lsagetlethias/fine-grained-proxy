@@ -9,7 +9,6 @@ highlighter: shiki
 drawings:
   persist: false
 transition: slide-left
-mdc: true
 colorSchema: dark
 fonts:
   sans: Inter

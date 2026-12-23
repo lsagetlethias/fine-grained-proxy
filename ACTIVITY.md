@@ -489,3 +489,19 @@ Une vingtaine de commits sur la journée, de deux natures qui ne se mélangent p
   - **`buildx` explicite, une seule architecture, sans cache** : le `FROM` du builder lit `$BUILDPLATFORM`, que seul BuildKit résout. Le stage final ne fait que des `COPY`, un build arm64 sous QEMU ne validerait qu'un pull d'image de base et deux copies. Sur une dizaine de secondes un cache n'apporte rien et peut masquer une étape qui ne tourne plus
   - **Angle mort assumé** : le `Dockerfile` copie ses sept entrées nommément, et aucun filtre ne peut nommer un fichier avant son existence. Une PR qui ajoute à la racine un fichier nécessaire au build sans toucher au `Dockerfile` casse l'image en silence, comme la panne qui a motivé le workflow. Le fermer demanderait un test de parité entre l'inventaire des fichiers racine versionnés et le couple `COPY` + `.dockerignore`, sur le modèle de `tests/testu/env-registry.test.ts`. Il n'existe pas : une PR qui ajoute une entrée à la racine se relit avec le `Dockerfile` sous les yeux
 - **Prochaines étapes** : le test de parité des fichiers racine, si l'angle mort se paie un jour
+
+## 2026-12-23 : Montée des dépendances
+
+- **Changements** :
+  - Racine : hono 5.0.5, `@hono/node-server` 2.1.13, zod-openapi 1.6.5, swagger-ui 0.6.4, tsx 4.23.16, typescript 7.1.2. L'épinglage sans caret de zod-openapi et de typescript est conservé
+  - `presentation/` : Slidev 53.5.2, vite 8.4.5, prettier 3.10.3, tsx 4.23.16
+  - pnpm 11.5.1 vers 12.30.1, racine et `presentation/`, hash compris
+  - `googleapis/release-please-action` 5.0.4, SHA vérifié contre le tag
+  - Le `$schema` de `biome.json` passe de 2.6.9 à 2.6.11, la version installée
+- **Vérifications** : sous pnpm 12, lint, format, types et 1222 tests sur Node 26.15.1 (macOS), 1222 tests sur Node 26.13.1 (Alpine). L'image Docker se construit et répond, les slides se construisent. `pnpm audit` ne remonte rien à la racine et 4 alertes dans `presentation/`, déjà présentes sur `main` (`image-size` et `dompurify`, tirés par Slidev)
+- **Mesure** : la liste `RUNTIME_DECODED_ENCODINGS` reste exacte, `fetch` décode les mêmes encodages sur Node 26.10.0 (undici 8.10.2), 26.13.1 (undici 8.12.4) et 26.15.1 (undici 8.14.1), `Accept-Encoding: identity` et `Range` compris
+- **Décisions** :
+  - **`mdc: true` retiré de `slides.md`.** Slidev 53.5 a sorti MDC dans `@slidev/addon-comark` et refuse de construire sans lui. Aucune slide n'utilise cette syntaxe. Aucun workflow ne construit `presentation/`, donc la PR Dependabot équivalente était verte alors qu'elle cassait les slides
+  - **pnpm passe en 12 dans le même lot.** Les réglages déplacés par la 11 restent valables et le lockfile racine ne change pas. La 12 est un binaire natif : un lanceur pnpm 10.24.0 échoue en `ENOEXEC` au moment de basculer dessus, il faut le mettre à jour
+  - **Skills de `@slidev/cli` refusés** dans `presentation/pnpm-workspace.yaml`. pnpm 12 demande un verdict pour les skills d'agents IA livrés par les dépendances, et les slides n'en ont pas besoin
+  - **Biome reste en 2.6.11.** La 2.6.12 date de la veille, pnpm l'écarte encore à cause de son délai de sécurité
