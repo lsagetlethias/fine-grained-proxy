@@ -3,6 +3,7 @@ import {
   encodePublicConfig,
   type PublicConfig,
 } from "../../crypto/share.ts";
+import { SCALINGO_IP_PRESETS } from "../ip-presets.ts";
 import { buildScopes } from "./build-scopes.ts";
 import { restoreScopeFilters } from "./restore-filters.ts";
 import type { ScopeFiltersData } from "./types.ts";
@@ -276,9 +277,14 @@ export function setupShareConfig(
 
   // Les boutons de la liste d'origines ecrivent la valeur des lignes par script : leur mutation
   // arrive par ipFilters.onChange, qui ne porte aucun evenement a trier. Le clic, lui, est bien
-  // un geste de l'utilisateur, et c'est a ce titre qu'il autorise le rejeu. Ces deux-la sont
-  // eux-memes le controle qui modifie, et ils vivent hors du <details>.
-  for (const id of ["btn-ip-add-single", "btn-ip-add-enclosing"]) {
+  // un geste de l'utilisateur, et c'est a ce titre qu'il autorise le rejeu. Ces boutons
+  // sont eux-memes le controle qui modifie, et ne font pas partie des lignes de la liste.
+  const ipAddButtons = [
+    "btn-ip-add-single",
+    "btn-ip-add-enclosing",
+    ...SCALINGO_IP_PRESETS.map((preset) => preset.buttonId),
+  ];
+  for (const id of ipAddButtons) {
     const el = document.getElementById(id);
     if (el) el.addEventListener("click", markIfTrusted);
   }

@@ -514,3 +514,13 @@ Une vingtaine de commits sur la journée, de deux natures qui ne se mélangent p
   - Le pied de page de la configuration affiche la version, liée à sa release GitHub, à côté du SHA. Sur mobile, les deux passent sur une seconde ligne
 - **Décisions** :
   - La version vient de `package.json`, intégrée au bundle par esbuild. Une lecture à l'exécution échouerait en production, où seul `static/` est lisible
+
+## 2026-12-23 : presets d'IP Scalingo
+
+- **Changements** :
+  - Le filtre IP de la page de configuration propose deux boutons qui ajoutent les adresses de sortie de `osc-fr1` et de `osc-secnum-fr1`
+- **Décisions** :
+  - Adresses de sortie et non d'entrée : FGP filtre l'adresse source de l'app appelante
+  - Liste écrite dans `src/ui/ip-presets.ts`, sans résolution DNS à l'exécution. Le blob fige la liste de toute façon
+  - Ajout en entier ou pas du tout, une région à moitié listée ferait échouer une partie des appels
+- **Non vérifié** : l'adresse vue par FGP quand il est hébergé dans la même région que l'app appelante. La documentation ne décrit que le trafic sortant de la plateforme

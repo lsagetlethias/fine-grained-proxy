@@ -11,6 +11,7 @@ import {
   firstPrefixAnnouncement,
   IP_DEGRADED_WARNING,
   ipFilterRowMessages,
+  planIpPreset,
 } from "../../../src/ui/client/ip-filter-rows.ts";
 
 function lineReferences(messages: readonly (string | null)[]): (number | null)[] {
@@ -135,4 +136,48 @@ test("une seule des deux phrases part seule, sans espace ni texte en trop", () =
   // Le cas de la frappe qui ne dit rien : ni confirmation, ni avertissement, donc aucune
   // ecriture dans la region. La reecrire a l'identique la ferait relire.
   assertEquals(composeIpStatus(null, null), null);
+});
+
+const REGION = ["171.33.105.206/32", "171.33.92.211/32", "148.253.86.25/32"];
+
+test("AC-67.13: un preset sur une liste vide ajoute toute la region et annonce la restriction", () => {
+  const plan = planIpPreset([], REGION, "osc-fr1");
+  assertEquals(plan, {
+    kind: "add",
+    cidrs: REGION,
+    announcement: "3 adresses de osc-fr1 ajoutées. Ce blob est maintenant restreint à 3 préfixes.",
+  });
+});
+
+test("AC-67.13: un preset n'ajoute que les adresses manquantes", () => {
+  const plan = planIpPreset(["203.0.113.0/24", " 171.33.92.211/32 "], REGION, "osc-fr1");
+  assertEquals(plan, {
+    kind: "add",
+    cidrs: ["171.33.105.206/32", "148.253.86.25/32"],
+    announcement: "2 adresses de osc-fr1 ajoutées. 4 préfixes sur 16.",
+  });
+});
+
+test("AC-67.13: un preset deja complet est refuse et le dit", () => {
+  const plan = planIpPreset(REGION, REGION, "osc-fr1");
+  assertEquals(plan.kind, "blocked");
+  assertStringIncludes(plan.announcement, "déjà dans la liste");
+});
+
+test("AC-67.14: un preset qui depasse le plafond n'ajoute rien, meme partiellement", () => {
+  const filler = (count: number) => Array.from({ length: count }, (_, i) => `203.0.113.${i}/32`);
+
+  assertEquals(planIpPreset(filler(13), REGION, "osc-fr1").kind, "add");
+
+  const plan = planIpPreset(filler(14), REGION, "osc-fr1");
+  assertEquals(plan, {
+    kind: "blocked",
+    announcement:
+      "Pas assez de place pour osc-fr1 : 3 à ajouter, 2 libres sur 16. Rien n'a été ajouté.",
+  });
+});
+
+test("AC-67.14: une liste pleine qui contient deja la region dit doublon, pas plafond", () => {
+  const values = [...REGION, ...Array.from({ length: 13 }, (_, i) => `203.0.113.${i}/32`)];
+  assertStringIncludes(planIpPreset(values, REGION, "osc-fr1").announcement, "déjà");
 });

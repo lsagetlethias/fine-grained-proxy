@@ -3,6 +3,7 @@
 ## 23 décembre 2026
 
 - Le pied de page affiche la version de FGP à côté du commit, avec un lien vers ses notes de version
+- Filtre IP : deux boutons ajoutent les adresses de sortie de Scalingo, `osc-fr1` et `osc-secnum-fr1`, pour un token utilisé par une app qui y est hébergée. Ces adresses sont communes à toutes les apps de la région
 
 ## 13 décembre 2026
 

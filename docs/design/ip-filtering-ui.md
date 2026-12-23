@@ -452,6 +452,8 @@ Une ligne laissée vide est une erreur (`empty`), pas ignorée en silence, sinon
 - Le focus **reste sur le bouton cliqué**. L'ajout est confirmé par `#ip-filters-status`, la ligne apparaît juste dessous.
 - Libellés : `Ajouter 203.0.113.7/32` et `Ajouter 203.0.113.0/24`. Nom accessible complété par `aria-describedby="ip-seen-granularity"`.
 
+**Presets Scalingo (`#ip-presets`).** Bloc séparé, entre `#ip-seen` et la liste, rendu dans tous les états. Même gabarit et mêmes règles de focus et d'`aria-disabled` que ci-dessus. Un clic ajoute plusieurs lignes et produit une seule annonce. Le bouton passe en `aria-disabled` quand toutes les adresses de la région sont présentes, ou quand la place manque pour celles qui restent.
+
 ### 7.4 Ajout, suppression, focus
 
 Même logique que `auth-headers.ts` : ajout focalise l'input de la nouvelle ligne ; suppression focalise le bouton supprimer de la ligne suivante, sinon de la précédente, sinon `#btn-add-ip-filter` ; renumérotation des `aria-label` et des `for`/`id` à chaque changement. `#ip-filters-empty` est visible si et seulement s'il y a 0 ligne ; `#ip-filters-active-note` si et seulement s'il y a au moins 1 ligne.
@@ -466,6 +468,10 @@ Utiliser le même `announce()` que les headers (caractère de largeur nulle pour
 - Premier préfixe saisi : « Ce blob est maintenant restreint à 1 préfixe. »
 - Doublon refusé : « Ce préfixe est déjà dans la liste. »
 - Plafond : « Maximum de 16 préfixes atteint. »
+- Preset sur liste vide : « 3 adresses de osc-fr1 ajoutées. Ce blob est maintenant restreint à 3 préfixes. »
+- Preset sur liste entamée : « 3 adresses de osc-fr1 ajoutées. 5 préfixes sur 16. »
+- Preset déjà présent : « Les adresses de osc-fr1 sont déjà dans la liste. »
+- Preset sans la place : « Pas assez de place pour osc-fr1 : 3 à ajouter, 2 libres sur 16. Rien n'a été ajouté. »
 
 ### 7.6 Annonce de l'état dégradé
 

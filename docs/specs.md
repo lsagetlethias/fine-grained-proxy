@@ -1606,6 +1606,19 @@ Section de la page de configuration, au niveau du blob et non d'un scope : elle 
 
 Dans les deux cas non résolus, la saisie à la main de plages reste possible et le bouton d'ajout est absent. Le formulaire n'empêche rien : le blob généré est valide, c'est son usage qui échouera sur cette instance, et le message le dit avant la génération.
 
+**Presets Scalingo.** Deux boutons ajoutent d'un clic les adresses d'une région, pour un token utilisé par une app hébergée chez Scalingo. Ils sont présents dans tous les états de l'adresse du visiteur.
+
+| Bouton | Adresses ajoutées |
+|--------|-------------------|
+| « Ajouter `osc-fr1` » | `171.33.105.206/32`, `171.33.92.211/32`, `148.253.86.25/32` |
+| « Ajouter `osc-secnum-fr1` » (SecNumCloud) | `148.253.96.190/32`, `148.253.97.14/32` |
+
+- Ce sont les adresses de **sortie** (egress) : FGP voit l'adresse par laquelle l'app appelante sort de Scalingo. Les adresses d'entrée ne servent qu'à joindre une app.
+- Elles sont communes à toutes les apps de la région, clients confondus. Le preset écarte le reste d'Internet, il n'isole pas une app.
+- Elles sont figées dans le blob. Scalingo annonce ses changements au moins 30 jours à l'avance, il faut alors régénérer le blob.
+- L'ajout se fait en entier ou pas du tout. Les adresses déjà présentes ne sont pas dupliquées.
+- La liste vit dans `src/ui/ip-presets.ts`, relevée le 23 décembre 2026 sur la [documentation Scalingo](https://doc.scalingo.com/platform/networking/public/egress).
+
 **Bloc d'avertissement de l'instance et récapitulatif avant génération, par cause.** Le lecteur est ici quelqu'un qui s'apprête à générer un blob et qui doit comprendre que son filtre sera refusé tant que l'instance n'est pas réglée, pas quelqu'un qui constate des refus déjà survenus comme sur `/logs`. Les deux causes de §14.13 appellent des corrections opposées, la page donne donc deux consignes et jamais la même. Le texte de la cause A (provenance sans saut déclaré) est celui du dev, validé. Le texte de la cause B est ci-dessous et remplace sa transposition de `OriginCauseAll`.
 
 | Élément | Cause A, validé tel quel | Cause B, texte définitif |

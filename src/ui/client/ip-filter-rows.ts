@@ -10,6 +10,7 @@ import {
   canonicalIpFilter,
   checkIpFilterEntry,
   type IpFilterIssue,
+  MAX_IP_FILTERS,
 } from "../../middleware/ip-filter.ts";
 
 export function ipFilterIssueMessage(issue: IpFilterIssue): string {
@@ -59,6 +60,46 @@ export function composeIpStatus(message: string | null, warning: string | null):
 export function firstPrefixAnnouncement(before: number, after: number): string | null {
   if (before !== 0 || after !== 1) return null;
   return "Ce blob est maintenant restreint à 1 préfixe.";
+}
+
+export type IpPresetPlan =
+  | { kind: "add"; cidrs: string[]; announcement: string }
+  | { kind: "blocked"; announcement: string };
+
+// Tout ou rien : une region ajoutee a moitie ferait refuser une partie des appels de la meme
+// app, selon l'adresse de sortie qu'elle emprunte.
+export function planIpPreset(
+  values: readonly string[],
+  cidrs: readonly string[],
+  region: string,
+): IpPresetPlan {
+  const present = new Set(values.map((value) => canonicalIpFilter(value.trim())));
+  const missing = cidrs.filter((cidr) => !present.has(canonicalIpFilter(cidr)));
+  if (missing.length === 0) {
+    return {
+      kind: "blocked",
+      announcement: `Les adresses de ${region} sont déjà dans la liste.`,
+    };
+  }
+
+  const total = values.length + missing.length;
+  if (total > MAX_IP_FILTERS) {
+    const free = MAX_IP_FILTERS - values.length;
+    return {
+      kind: "blocked",
+      announcement:
+        `Pas assez de place pour ${region} : ${missing.length} à ajouter, ${free} ` +
+        `${free > 1 ? "libres" : "libre"} sur ${MAX_IP_FILTERS}. Rien n'a été ajouté.`,
+    };
+  }
+
+  const added = missing.length > 1
+    ? `${missing.length} adresses de ${region} ajoutées.`
+    : `1 adresse de ${region} ajoutée.`;
+  const outcome = values.length === 0
+    ? `Ce blob est maintenant restreint à ${total} ${total > 1 ? "préfixes" : "préfixe"}.`
+    : `${total} préfixes sur ${MAX_IP_FILTERS}.`;
+  return { kind: "add", cidrs: missing, announcement: `${added} ${outcome}` };
 }
 
 export function ipFilterRowMessages(values: readonly string[]): (string | null)[] {

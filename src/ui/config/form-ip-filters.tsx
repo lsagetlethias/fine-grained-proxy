@@ -8,6 +8,7 @@ import {
 } from "./constants.ts";
 import { AlertInfoIcon, AlertTriangleIcon, TrashIcon } from "./icons.tsx";
 import { MAX_IP_FILTERS, MAX_IP_FILTER_LENGTH } from "../../middleware/ip-filter.ts";
+import { SCALINGO_IP_PRESETS } from "../ip-presets.ts";
 import type { SeenAddress } from "./ip-seen.ts";
 
 // Message destine a un operateur qui n'a pas vu l'ecran : il se tient debout seul, et
@@ -209,6 +210,47 @@ function SeenBlock({ seen }: { seen: SeenAddress }) {
   );
 }
 
+function ScalingoPresetsBlock() {
+  return (
+    <div
+      id="ip-presets"
+      class="rounded-md border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/50"
+    >
+      <p class="text-xs font-medium text-gray-700 dark:text-gray-300">
+        Token utilis&eacute; par une app h&eacute;berg&eacute;e chez Scalingo
+      </p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        {SCALINGO_IP_PRESETS.map((preset) => (
+          <button
+            type="button"
+            id={preset.buttonId}
+            aria-describedby="ip-presets-hint"
+            class={SECONDARY_BTN_CLASS}
+          >
+            Ajouter <code class="font-mono">{preset.region}</code>
+          </button>
+        ))}
+      </div>
+      <p id="ip-presets-hint" class={HINT_CLASS}>
+        Ajoute les adresses de sortie de la r&eacute;gion. Elles sont communes &agrave; toutes les
+        apps de la r&eacute;gion, y compris celles d&apos;autres clients.
+      </p>
+      <p class={HINT_CLASS}>
+        Les adresses sont fig&eacute;es dans le blob. Si{" "}
+        <a
+          href="https://doc.scalingo.com/platform/networking/public/egress"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline"
+        >
+          Scalingo les change
+        </a>
+        , il faudra le r&eacute;g&eacute;n&eacute;rer.
+      </p>
+    </div>
+  );
+}
+
 export function IpFiltersSection({ seen }: { seen: SeenAddress }) {
   const degraded = seen.state === "untrusted";
   return (
@@ -255,6 +297,8 @@ export function IpFiltersSection({ seen }: { seen: SeenAddress }) {
         {degraded && <DegradedBlock cause={seen.cause} />}
 
         <SeenBlock seen={seen} />
+
+        <ScalingoPresetsBlock />
 
         <fieldset>
           <legend class="sr-only">Pr&eacute;fixes CIDR autoris&eacute;s</legend>
