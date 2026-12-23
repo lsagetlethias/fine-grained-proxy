@@ -647,18 +647,20 @@ Les messages des erreurs FGP (`X-FGP-Source: proxy`) sont **volontairement gén�
 | **414 URI Too Long** | Blob base64url > 4 KB | `{"error": "blob_too_large", "message": "Encrypted blob exceeds maximum size"}` |
 | **500 Internal Server Error** | Exception non catchée dans le proxy (bug FGP) | `{"error": "internal_error", "message": "Internal proxy error"}` |
 | **502 Bad Gateway** | L'API cible est injoignable (fetch throw : DNS, timeout, connexion refusée, TLS) | `{"error": "upstream_unreachable", "message": "Target API is unreachable"}` |
-| **502 Bad Gateway** | Mode `scalingo-exchange` : l'échange du token de compte contre un bearer a échoué | `{"error": "auth_exchange_failed", "message": "Unable to exchange Scalingo token"}` |
+| **502 Bad Gateway** | Modes `scalingo-exchange` et `terraform-scalingo` : l'échange du token de compte contre un bearer a échoué | `{"error": "auth_exchange_failed", "message": "Unable to exchange Scalingo token"}` |
 | **502 Bad Gateway** | Mode `scalingo-addon` : FGP n'a pas pu obtenir de token d'addon (exchange refusé, API Scalingo en erreur ou injoignable) | `{"error": "auth_addon_failed", "message": "Unable to obtain addon token"}` |
+| **502 Bad Gateway** | Mode `terraform-scalingo` : FGP n'a pas pu retrouver le nom de l'app demandée (API Scalingo en erreur ou injoignable) | `{"error": "app_resolution_failed", "message": "Unable to resolve Scalingo app"}` |
 
 `unsupported_regex` est volontairement distinct de `invalid_credentials`. Un blob dont une regex sort du dialecte est parfaitement déchiffrable : le signaler comme un problème d'identifiants enverrait son porteur vérifier sa clé, ce qui est un diagnostic mensonger. Il doit régénérer son blob, pas retrouver sa clé.
 
-Trois 502 sont légitimes côté proxy, et elles ne se recouvrent pas :
+Quatre 502 sont légitimes côté proxy, et elles ne se recouvrent pas :
 
 - `upstream_unreachable` : aucune réponse HTTP n'a pu être obtenue de l'API cible (échec réseau au moment du forward).
-- `auth_exchange_failed` : FGP n'a pas pu obtenir le bearer Scalingo dont il a besoin pour s'authentifier (mode `scalingo-exchange`).
+- `auth_exchange_failed` : FGP n'a pas pu obtenir le bearer Scalingo dont il a besoin pour s'authentifier (modes `scalingo-exchange` et `terraform-scalingo`).
 - `auth_addon_failed` : FGP n'a pas pu obtenir le token d'addon (mode `scalingo-addon`, échec à l'étape 1 ou 2).
+- `app_resolution_failed` : FGP n'a pas pu retrouver le nom de l'app avant de contrôler les scopes (mode `terraform-scalingo`, cf. §11.1.6).
 
-Les deux dernières se produisent **avant** le forward : la requête n'a jamais atteint l'API cible. Dès qu'une réponse upstream existe (même un 502/503/504 upstream), elle est forwardée telle quelle avec `X-FGP-Source: upstream`.
+Les trois dernières se produisent **avant** le forward : la requête n'a jamais atteint l'API cible. Dès qu'une réponse upstream existe (même un 502/503/504 upstream), elle est forwardée telle quelle avec `X-FGP-Source: upstream`.
 
 Le 500 `internal_error` est renvoyé par un handler global (`app.onError`) qui catche toute exception non prévue dans le pipeline FGP. Il conserve la même shape `{error, message}` et le header `X-FGP-Source: proxy`.
 
@@ -699,21 +701,21 @@ Le proxy vérifie dans cet ordre, et renvoie la première erreur rencontrée :
 
 1. Validité du path (segments) → 400 `invalid_request` (`X-FGP-Source: proxy`)
 2. Taille du blob → 414 `blob_too_large` (`X-FGP-Source: proxy`)
-3. Présence du header `X-FGP-Key` → 401 `missing_key` (`X-FGP-Source: proxy`)
+3. Présence de la clé → 401 `missing_key` (`X-FGP-Source: proxy`). Sans header `X-FGP-Key`, elle est cherchée dans `Authorization`, pour le seul mode `terraform-scalingo` (§11.1.6)
 4. Déchiffrement du blob → 401 `invalid_credentials` (`X-FGP-Source: proxy`)
 5. Vérification du TTL → 410 `token_expired` (`X-FGP-Source: proxy`)
 6. Filtrage IP, si le blob porte `ipFilters` (§20) → 403 `ip_forbidden` (`X-FGP-Source: proxy`)
 7. Validité du mode d'auth → 400 `invalid_auth_mode` (`X-FGP-Source: proxy`)
 8. Parsing du body (si body filters requis) → 400 `invalid_body` ou 403 `scope_denied` (`X-FGP-Source: proxy`)
-9. Vérification du scope (méthode + path + body) → 403 `scope_denied` (`X-FGP-Source: proxy`)
+9. Vérification du scope (méthode + path + body), précédée de la résolution du nom de l'app en mode `terraform-scalingo` (§11.1.6) → 403 `scope_denied` (`X-FGP-Source: proxy`)
 10. Application de la politique de sortie sur la cible du blob (§18) → 403 `target_forbidden` (`X-FGP-Source: proxy`)
-11. Obtention des credentials upstream → 502 `auth_exchange_failed` en mode `scalingo-exchange`, 502 `auth_addon_failed` en mode `scalingo-addon` (`X-FGP-Source: proxy`)
+11. Obtention des credentials upstream → 502 `auth_exchange_failed` en modes `scalingo-exchange` et `terraform-scalingo`, 502 `auth_addon_failed` en mode `scalingo-addon` (`X-FGP-Source: proxy`)
 12. Forward vers l'API cible :
     - Si `fetch` throw (réseau) → 502 `upstream_unreachable` (`X-FGP-Source: proxy`)
     - Sinon → status/body/headers upstream forwardés transparents (`X-FGP-Source: upstream`)
 13. Exception inattendue à n'importe quelle étape → 500 `internal_error` via `app.onError` (`X-FGP-Source: proxy`)
 
-L'obtention des credentials intervient **après** la vérification des scopes : un appelant hors scope ne doit jamais provoquer d'appel réseau vers Scalingo.
+L'obtention des credentials intervient **après** la vérification des scopes : un appelant hors scope ne doit jamais provoquer d'appel réseau vers Scalingo. Le mode `terraform-scalingo` est la seule exception : il lit le nom de l'app chez Scalingo avant de contrôler les scopes (§11.1.6, ADR-0013).
 
 Le filtrage IP intervient **avant** la lecture du corps : un appelant hors liste ne fait bufferiser aucun des 512 Ko que lirait un body filter, et ne déclenche ni résolution DNS ni appel réseau.
 
@@ -731,12 +733,14 @@ FGP ne fait pas de rate limiting propre. La stratégie est transparente :
 
 ### 9.2 Optimisation : caches Scalingo
 
-Pour les modes `scalingo-exchange` et `scalingo-addon`, l'exchange token → bearer compte dans le rate limit Scalingo (60 req/min). FGP met en cache le bearer en mémoire :
+Pour les modes `scalingo-exchange`, `scalingo-addon` et `terraform-scalingo`, l'exchange token → bearer compte dans le rate limit Scalingo (60 req/min). FGP met en cache le bearer en mémoire :
 
 - Le bearer est stocké **en clair en mémoire** (le process est isolé, pas de persistence disque).
 - Clé du cache : `SHA-256(token_scalingo)`
 - TTL du cache : 55 minutes (le bearer Scalingo expire à 1h, marge de 5 minutes)
 - **Concurrence (singleflight)** : si plusieurs requêtes arrivent en parallèle avec le même token et que le bearer a expiré, un seul exchange est exécuté. Les autres requêtes attendent le résultat via une `Promise` partagée. Si l'exchange échoue, toutes les requêtes en attente reçoivent l'erreur.
+
+Le mode `terraform-scalingo` garde les noms d'app en mémoire 30 secondes, dans la limite de 1000 entrées, avec la même stratégie singleflight. Une app introuvable ou interdite est gardée aussi. Une création, une modification, un renommage ou une suppression passés par la même instance vident ce cache. Un 401 de Scalingo retire le bearer du premier cache.
 
 Le mode `scalingo-addon` ajoute un **second cache**, indépendant du premier, pour les tokens d'addon :
 
@@ -777,23 +781,25 @@ Tout autre path sous `/api/*` renvoie 404 (`{"error": "not_found", "message": "E
 
 ### 11.1 Modes d'authentification
 
-Le proxy supporte six modes d'authentification, configurés dans le champ `auth` du blob. Les quatre premiers sont des modes string (v2/v3/v4), les deux derniers sont des AuthSpec structurés (v4 uniquement, cf. §6.3) :
+Le proxy supporte sept modes d'authentification, configurés dans le champ `auth` du blob. Les cinq premiers sont des modes string (v2/v3/v4), les deux derniers sont des AuthSpec structurés (v4 uniquement, cf. §6.3) :
 
 | Mode | Forme | Comportement |
 |------|-------|--------------|
 | `bearer` | string | Envoie `Authorization: Bearer {token}` directement |
 | `basic` | string | Envoie `Authorization: Basic {base64(":"+token)}` |
 | `scalingo-exchange` | string | Échange le token Scalingo via `POST {SCALINGO_AUTH_URL}/v1/tokens/exchange`, puis envoie `Authorization: Bearer {bearer}` |
+| `terraform-scalingo` | string | Même échange que `scalingo-exchange` en amont, avec un contrat adapté au provider Terraform Scalingo (cf. §11.1.6) |
 | `header:{name}` | string | Envoie `{name}: {token}` (ex : `header:X-API-Key` envoie `X-API-Key: {token}`) |
 | `{ type: "headers" }` | AuthSpec | Envoie plusieurs headers d'authentification en une fois (cf. §11.1.1) |
 | `{ type: "scalingo-addon" }` | AuthSpec | Obtient un token d'addon Scalingo en trois temps et envoie `Authorization: Bearer {addon_token}` (cf. §11.1.2) |
 
-**Nommage des deux modes Scalingo** : l'interface les présente sous les noms employés par Scalingo dans sa propre documentation, pour parler le vocabulaire que l'utilisateur connaît déjà.
+**Nommage des modes Scalingo** : l'interface les présente sous les noms employés par Scalingo dans sa propre documentation, pour parler le vocabulaire que l'utilisateur connaît déjà.
 
 | Valeur technique dans le blob | Libellé UI |
 |-------------------------------|------------|
 | `scalingo-exchange` | « Scalingo API » |
 | `{ type: "scalingo-addon" }` | « Scalingo Database API » |
+| `terraform-scalingo` | « Scalingo Terraform » |
 
 Ce renommage est **purement cosmétique**. La valeur `scalingo-exchange` stockée dans les blobs ne change pas, n'est pas dépréciée, et continue d'être lue à l'identique. Aucun blob existant ne casse, aucune migration n'est nécessaire. Renommer la valeur technique en même temps que le libellé serait un breaking change gratuit sur tous les blobs Scalingo en circulation : ne pas le faire.
 
@@ -886,6 +892,8 @@ Les modes Scalingo demandent des credentials à un tiers avant de pouvoir forwar
 |------|----------------|------|--------|
 | `scalingo-exchange` | Échange du token de compte | `auth_exchange_failed` | 502 |
 | `scalingo-addon` | Échange du token de compte ou obtention du token d'addon | `auth_addon_failed` | 502 |
+| `terraform-scalingo` | Échange du token de compte | `auth_exchange_failed` | 502 |
+| `terraform-scalingo` | Lecture du nom de l'app | `app_resolution_failed` | 502 |
 
 `auth_exchange_failed` n'est pas un nom inventé pour l'occasion : c'est déjà la valeur du champ `reason` renvoyée par `POST /api/test-proxy` quand l'échange échoue pendant un test de configuration. Même sémantique, même nom, dans les deux surfaces. Cela évite un troisième vocabulaire pour la même défaillance, et cela met le test de configuration et le comportement réel du proxy d'accord.
 
@@ -896,6 +904,50 @@ Le comportement singleflight est inchangé : quand plusieurs requêtes concurren
 **Changement de contrat sur un mode existant** : jusqu'ici, un échec d'exchange en mode `scalingo-exchange` remontait en 502 `upstream_unreachable`, parce que l'exception était avalée par le `catch` du forward. Un consommateur qui teste `error === "upstream_unreachable"` verra désormais `auth_exchange_failed` dans ce cas précis. Le status HTTP, lui, ne change pas.
 
 **Impact tests** : `tests/testi/proxy-edge-cases.test.ts` (cas « AC-8.4 singleflight propagates exchange error to all concurrent requests », autour de la ligne 236) assertait `error === "upstream_unreachable"` sur un exchange refusé. L'assertion doit passer à `auth_exchange_failed` ; le status 502, le header `X-FGP-Source: proxy` et le compteur d'exchange à 1 restent inchangés.
+
+#### 11.1.6 Mode `terraform-scalingo`
+
+Ce mode rend FGP utilisable par le provider Terraform Scalingo non modifié (vérifié avec la 2.8.1). Les choix sont motivés dans l'ADR-0013.
+
+```hcl
+provider "scalingo" {
+  api_token    = "<clé FGP>"
+  api_url      = "https://<fgp>/<blob>"
+  auth_api_url = "https://<fgp>/<blob>"
+  region       = ""
+}
+```
+
+**Échange de token.** FGP répond lui-même à `POST /v1/tokens/exchange`, sans appel amont. Il lit la clé dans le Basic (`:<clé>`), déchiffre le blob, contrôle le TTL et l'IP, puis rend `200 {"token": "<jwt>"}` avec `X-FGP-Source: proxy` et `Cache-Control: no-store`. Toute autre écriture de ce chemin est refusée en 403 `scope_denied`.
+
+**JWT.** Il porte `exp` et la clé client dans `fgp_key`. `exp` vaut une heure, plafonnée par l'expiration du blob. FGP ne vérifie ni sa signature ni son `exp` : c'est le déchiffrement du blob qui fait autorité, à chaque requête. Le JWT est aussi sensible que `X-FGP-Key` et n'est jamais journalisé.
+
+**Lecture de la clé.** `X-FGP-Key` reste prioritaire. Sans lui, la clé est lue dans le Bearer. Si le blob déchiffré porte un autre mode, la réponse est 401 `missing_key`.
+
+**Routage.** `/v1/regions`, `scm_integrations`, `keys`, `users`, `tokens` et `organizations` vont vers `SCALINGO_AUTH_URL`. Le reste va vers la target. Un chemin non canonique est refusé en 403 `scope_denied`.
+
+**Target.** Elle doit être un hôte Scalingo en `https`, ou l'URL de `SCALINGO_API_URL`, sans chemin de base. Un hôte `scalingo.com` en `http` est refusé même s'il figure dans `SCALINGO_API_URL`. Sinon : 400 `invalid_target` à la génération, 403 `target_forbidden` au proxy.
+
+**Nom de l'app.** Pour `/v1/apps/{x}` et ses sous-chemins, FGP lit le nom de l'app chez Scalingo, puis vérifie les scopes sur `/v1/apps/{nom}/...`. La requête émise garde le chemin d'origine. La lecture dure 10 secondes au plus, échange de token et second essai compris, et sa réponse est limitée à 128 Ko.
+
+| Résultat de la lecture | Réponse |
+|------------------------|---------|
+| App introuvable, interdite ou hors scope | 403 `scope_denied`, corps identique dans les trois cas |
+| Échange du token de compte refusé ou injoignable | 502 `auth_exchange_failed` |
+| Autre échec | 502 `app_resolution_failed` |
+
+**`Location`.** Si `FGP_PUBLIC_URL` est définie et que l'URL vise l'amont, elle est réécrite vers `<FGP_PUBLIC_URL>/<blob>/...`. Sinon l'en-tête est retiré, et le provider n'attend pas la fin de l'opération. Une `FGP_PUBLIC_URL` en `http` vaut absence ici, sauf sur un hôte local. C'est une dérogation à la transparence de l'ADR-0006, limitée à ce mode.
+
+**À savoir pour écrire les scopes** :
+
+- Les scopes portent le nom de l'app, jamais son ID.
+- `GET:/v1/apps/{nom}/operations/*` est nécessaire pour suivre les opérations longues.
+- `POST:/v1/apps` autorise la création de n'importe quelle app. Un body filter sur `app.name` limite le nom.
+- Un renommage vers un nom hors scope rend l'app inaccessible ensuite.
+- `GET:/v1/apps` liste toutes les apps du compte.
+- Le blob occupe un segment d'URL, que certains hébergeurs limitent à 255 caractères.
+
+L'API database est hors périmètre.
 
 ### 11.2 Headers de requête
 
@@ -1166,12 +1218,13 @@ Messages d'erreur du bloc :
 | Aucune base sélectionnée | « Sélectionnez une base de données. » |
 | Cible incohérente (warning, non bloquant) | « Cette cible ne ressemble pas à une Database API Scalingo. Vérifiez l'URL cible. » |
 
-Messages affichés côté consommateur de l'URL, pour les deux modes Scalingo (réponses `X-FGP-Source: proxy`, à reprendre dans la doc et l'onglet Exemples) :
+Messages affichés côté consommateur de l'URL, pour les modes Scalingo (réponses `X-FGP-Source: proxy`, à reprendre dans la doc et l'onglet Exemples) :
 
 | Status | `error` | Mode concerné | Texte |
 |--------|---------|---------------|-------|
-| 502 | `auth_exchange_failed` | Scalingo API | « Impossible de s'authentifier auprès de Scalingo. » |
+| 502 | `auth_exchange_failed` | Scalingo API, Scalingo Terraform | « Impossible de s'authentifier auprès de Scalingo. » |
 | 502 | `auth_addon_failed` | Scalingo Database API | « Impossible d'obtenir un token de base de données Scalingo. » |
+| 502 | `app_resolution_failed` | Scalingo Terraform | « L'API Scalingo n'a pas permis de retrouver le nom de l'app demandée. » |
 
 #### API `POST /api/list-addons`
 
@@ -1389,10 +1442,11 @@ La section se compose de trois blocs, dans cet ordre :
 
 | Code et status | Texte de remédiation |
 |----------------|----------------------|
-| Intro du groupe | « Ces trois erreurs sont les seules 502 produites par FGP. Toute autre 502 vient de votre API cible : vérifiez `X-FGP-Source` avant de conclure. » |
+| Intro du groupe | « Ces erreurs sont les seules 502 produites par FGP. Toute autre 502 vient de votre API cible : vérifiez `X-FGP-Source` avant de conclure. » |
 | `upstream_unreachable` (502) | « L'API cible n'a répondu à aucun moment : DNS, délai dépassé, connexion refusée ou erreur TLS. Vérifiez l'URL cible du blob. » |
 | `auth_exchange_failed` (502) | « Mode Scalingo API : impossible de s'authentifier auprès de Scalingo. Le token de compte du blob est invalide ou révoqué, ou l'API d'authentification Scalingo est indisponible. » |
 | `auth_addon_failed` (502) | « Mode Scalingo Database API : impossible d'obtenir un token de base de données. Le token de compte est invalide, ou il n'a pas accès à la base configurée dans ce blob. » |
+| `app_resolution_failed` (502) | « Mode Scalingo Terraform : l'API Scalingo n'a pas permis de retrouver le nom de l'app demandée. Réessayez plus tard. » |
 
 **Groupe 5, « Anomalies »** : trois codes rares, regroupés en une seule entrée pour ne pas allonger la liste.
 
@@ -1674,7 +1728,7 @@ Les cinq états de note et la matrice de génération sont spécifiés par le de
 - **Pas de logging centralisé** : les requêtes passent par le proxy mais ne sont pas logguées dans un système externe. Seul le stdout du serveur est disponible.
 - **Pas de rate limiting propre** : pas de quotas par URL, seulement la propagation du 429 upstream.
 - **Pas de WebSocket** : seules les requêtes HTTP classiques sont proxyfiées.
-- **Cache bearer uniquement pour Scalingo** : le cache du bearer (singleflight) est spécifique au mode `scalingo-exchange`. Les autres modes ne cachent rien.
+- **Cache bearer uniquement pour Scalingo** : le cache du bearer (singleflight) ne sert qu'aux modes `scalingo-exchange`, `scalingo-addon` et `terraform-scalingo`. Les autres modes ne cachent rien.
 - **Body filters JSON uniquement** : seul le JSON est supporté pour le filtrage du body. Les form-data, multipart, etc. ne sont pas filtrés.
 - **Body filter `regex`** : le type `regex` est implémenté via `new RegExp(value).test(bodyValue)`. La regex est validée au déchiffrement du blob (regex invalide = blob rejeté).
 - **Un seul addon par blob en mode `scalingo-addon`** : pas de liste, pas de wildcard d'app, pas de résolution dynamique depuis le path. Le multi-addon est écarté tant qu'une recette sur un vrai compte Scalingo n'a pas levé l'ambiguïté d'identifiant (cf. §11.1.2).
@@ -2247,7 +2301,7 @@ La convention interdit les titres dans le bloc de prose. Le contenu de fond (sco
 - Ce qu'est FGP et ce qu'il n'est pas (proxy transparent, zero storage, deny-all par défaut).
 - Le format de l'URL et des headers `X-FGP-Key` / `X-FGP-Blob`.
 - La syntaxe des scopes `METHOD:PATH`, les wildcards et la règle deny-all.
-- Les six modes d'authentification.
+- Les sept modes d'authentification.
 - Les body filters : types d'`ObjectValue` et sémantique AND/OR.
 - Les codes d'erreur FGP et la distinction `X-FGP-Source: proxy` / `upstream`.
 - Deux ou trois exemples `curl` complets (génération via `/api/generate`, appel proxyfié en mode URL, appel proxyfié en mode header).

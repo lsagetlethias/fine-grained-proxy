@@ -162,7 +162,13 @@ test("decrypt rejects blob with empty auth", async () => {
 });
 
 test("round-trip with all auth modes", async () => {
-  for (const auth of ["bearer", "basic", "scalingo-exchange", "header:X-API-Key"]) {
+  for (const auth of [
+    "bearer",
+    "basic",
+    "scalingo-exchange",
+    "terraform-scalingo",
+    "header:X-API-Key",
+  ]) {
     const config = makeConfig({ auth });
     const blob = await encryptBlob(config, CLIENT_KEY, SERVER_SALT);
     const result = await decryptBlob(blob, CLIENT_KEY, SERVER_SALT);

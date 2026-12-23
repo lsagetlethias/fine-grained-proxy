@@ -18,6 +18,16 @@ import {
   resolveScalingoApiUrl,
 } from "../auth/client.ts";
 import {
+  forgetAppsAfterWrite,
+  forgetRejectedBearer,
+  isExchangeRequest,
+  isPathAccepted,
+  isScalingoTarget,
+  resolveScopePath,
+  TERRAFORM_SCALINGO_AUTH,
+  upstreamBaseFor,
+} from "../auth/terraform-scalingo.ts";
+import {
   type Auth,
   type AuthSpec,
   isAuthSpec,
@@ -25,7 +35,7 @@ import {
   validateAuthSpecLimits,
   validateAuthSpecShape,
 } from "../auth/spec.ts";
-import { obtainAddonToken } from "../auth/credentials.ts";
+import { obtainAddonToken, obtainBearerViaExchange } from "../auth/credentials.ts";
 import { validateScopeLimits, validateScopePatterns } from "../middleware/scope-limits.ts";
 import { MAX_IP_FILTERS, validateIpFilters } from "../middleware/ip-filter.ts";
 import { resolveRequestIp } from "../net/client-ip.ts";
@@ -281,7 +291,7 @@ const GenerateBodySchema = z
     auth: AuthSchema.openapi({
       example: "scalingo-exchange",
       description:
-        "Auth mode: bearer, basic, scalingo-exchange, header:{name}, or a structured AuthSpec",
+        "Auth mode: bearer, basic, scalingo-exchange, terraform-scalingo, header:{name}, or a structured AuthSpec",
     }),
     key: z
       .string()
@@ -1010,6 +1020,17 @@ uiRoutes.openapi(generateRoute, async (c) => {
     return c.json({ error: "invalid_target" as const, message: hostDenial.message }, 400);
   }
 
+  if (body.auth === TERRAFORM_SCALINGO_AUTH && !isScalingoTarget(body.target)) {
+    return c.json(
+      {
+        error: "invalid_target" as const,
+        message:
+          "Target must be an HTTPS Scalingo host without a base path for the terraform-scalingo auth mode",
+      },
+      400,
+    );
+  }
+
   let clientKey: string = crypto.randomUUID();
   if (body.key !== undefined) {
     clientKey = body.key.trim();
@@ -1272,11 +1293,33 @@ uiRoutes.openapi(testProxyRoute, async (c) => {
     return c.json({ error: "invalid_body" as const, message: scopeError }, 400);
   }
 
-  if (!checkRequestAccess(scopes as Scope[], upperMethod, path, body).allowed) {
+  const [rawPath, rawSearch] = splitPathAndQuery(path);
+  const isTerraform = auth === TERRAFORM_SCALINGO_AUTH;
+  let scopedPath = path;
+  // Meme ordre que la route proxy : ce mode presente aux scopes le nom de l'app, et
+  // l'interface ne doit pas affirmer un verdict que la production n'applique pas.
+  if (isTerraform) {
+    if (isExchangeRequest(upperMethod, rawPath)) {
+      return c.json({ allowed: true, reason: "answered_by_proxy" }, 200);
+    }
+    if (!isPathAccepted(rawPath)) {
+      return c.json({ allowed: false, reason: "scope_denied" }, 200);
+    }
+    if (!isScalingoTarget(target)) {
+      return c.json({ allowed: false, reason: "target_forbidden" }, 200);
+    }
+    const resolved = await resolveScopePath(rawPath, { target, token });
+    if ("denial" in resolved) {
+      return c.json({ allowed: false, reason: resolved.denial.code }, 200);
+    }
+    scopedPath = resolved.path + rawSearch;
+  }
+
+  if (!checkRequestAccess(scopes as Scope[], upperMethod, scopedPath, body).allowed) {
     return c.json({ allowed: false, reason: "scope_denied" }, 200);
   }
 
-  const parsedTarget = parseTargetUrl(target);
+  const parsedTarget = parseTargetUrl(isTerraform ? upstreamBaseFor(rawPath, target) : target);
   if ("error" in parsedTarget) {
     return c.json({ allowed: true, reason: "target_forbidden" }, 200);
   }
@@ -1297,9 +1340,11 @@ uiRoutes.openapi(testProxyRoute, async (c) => {
         return c.json({ allowed: true, reason: "auth_addon_failed" }, 200);
       }
     }
-  } else if (auth === "scalingo-exchange") {
+  } else if (auth === "scalingo-exchange" || isTerraform) {
     try {
-      const bearer = await exchangeToken(secret);
+      const bearer = isTerraform
+        ? await obtainBearerViaExchange(secret)
+        : await exchangeToken(secret);
       headers.set("Authorization", `Bearer ${bearer}`);
     } catch {
       return c.json({ allowed: true, reason: "auth_exchange_failed" }, 200);
@@ -1312,7 +1357,6 @@ uiRoutes.openapi(testProxyRoute, async (c) => {
     headers.set(auth.slice("header:".length), secret);
   }
 
-  const [rawPath, rawSearch] = splitPathAndQuery(path);
   const targetUrl = buildUpstreamUrl(parsedTarget.url, rawPath, rawSearch);
   const init: RequestInit = { method: upperMethod, headers };
 
@@ -1323,7 +1367,11 @@ uiRoutes.openapi(testProxyRoute, async (c) => {
 
   let res: Response;
   try {
-    res = await egressFetch(targetUrl, init);
+    try {
+      res = await egressFetch(targetUrl, init);
+    } finally {
+      if (isTerraform) forgetAppsAfterWrite(upperMethod, rawPath);
+    }
   } catch (err) {
     if (err instanceof EgressError) {
       return c.json({ allowed: true, reason: "target_forbidden" }, 200);
@@ -1336,6 +1384,7 @@ uiRoutes.openapi(testProxyRoute, async (c) => {
     // sert a la diagnostiquer, et masquerait le vrai defaut.
     throw err;
   }
+  if (isTerraform) forgetRejectedBearer(res.status, headers.get("Authorization"));
 
   let responseBody: unknown;
   try {

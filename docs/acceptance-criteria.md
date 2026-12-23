@@ -2480,7 +2480,7 @@ Plafond releve de 8192 a 16384 le 2026-09-05. Le chiffre precedent reposait sur 
 
 **Given** le contenu de `/llms.txt`
 **When** on cherche les elements requis par §16.4
-**Then** on y trouve la syntaxe `METHOD:PATH`, la regle deny-all, les six modes d'authentification, les headers `X-FGP-Key` et `X-FGP-Blob`, la distinction `X-FGP-Source: proxy` / `upstream`, les codes d'erreur FGP, et au moins deux blocs `curl` complets
+**Then** on y trouve la syntaxe `METHOD:PATH`, la regle deny-all, les sept modes d'authentification, les headers `X-FGP-Key` et `X-FGP-Blob`, la distinction `X-FGP-Source: proxy` / `upstream`, les codes d'erreur FGP, et au moins deux blocs `curl` complets
 
 ### AC-40.9 Liens absolus bases sur l'origine de la requete
 
@@ -5220,6 +5220,142 @@ Ref : `docs/specs.md` §20.7, `docs/design/ip-filtering-ui.md` §9.4.
 **Given** une configuration dont la taille depasse le plafond du blob, la liste y contribuant
 **When** la generation est refusee en `400 blob_too_large` (le `414` est celui de la route proxy face a un blob trop long, pas celui de la generation)
 **Then** le message nomme les filtres IP parmi les contributeurs. Sans cela, son auteur raccourcit ses scopes sans comprendre pourquoi cela ne suffit pas
+
+## AC-69 : Mode `terraform-scalingo`
+
+Reference : `docs/specs.md` §11.1.6, ADR-0013. Tests : `tests/testi/terraform-scalingo.test.ts`.
+
+### AC-69.1 Echange repondu localement
+
+**Given** un blob `terraform-scalingo` valide
+**When** le client envoie `POST /v1/tokens/exchange` avec la cle en Basic
+**Then** la reponse est `200 {"token"}`, `X-FGP-Source: proxy`, `Cache-Control: no-store`, sans appel amont. Le token a trois segments base64url et un `exp` a une heure
+
+### AC-69.2 `exp` plafonne par le blob
+
+**Given** un blob `terraform-scalingo` qui expire dans 10 minutes
+**When** le client echange sa cle
+**Then** `exp` vaut l'expiration du blob
+
+### AC-69.3 Controles a l'echange
+
+**Given** une mauvaise cle, un blob expire, ou une IP hors liste
+**When** le client echange sa cle
+**Then** la reponse est respectivement `401 invalid_credentials`, `410 token_expired`, `403 ip_forbidden`
+
+### AC-69.4 App appelee par ID
+
+**Given** un blob `terraform-scalingo` dont les scopes portent le nom de l'app
+**When** le client appelle `/v1/apps/{id}/variables`
+**Then** FGP lit le nom de l'app, autorise la requete et la relaie avec le chemin d'origine
+
+### AC-69.5 App hors scope, inconnue ou interdite
+
+**Given** un blob `terraform-scalingo`
+**When** le client envoie `DELETE /v1/apps/{x}` sur une app hors scope, inconnue ou interdite
+**Then** les trois reponses sont le meme `403 scope_denied`, et aucun `DELETE` ne part
+
+### AC-69.6 Resolution en panne
+
+**Given** une API Scalingo en erreur 500 ou injoignable
+**When** le client appelle `/v1/apps/{id}`
+**Then** la reponse est `502 app_resolution_failed`
+
+### AC-69.7 Cache des noms
+
+**Given** un nom d'app deja lu
+**When** le client rappelle la meme app, puis la renomme hors scope
+**Then** le premier rappel ne relit pas le nom, et l'appel qui suit le renommage est refuse en `403 scope_denied`
+
+### AC-69.8 Routage par chemin
+
+**Given** un blob `terraform-scalingo`
+**When** le client appelle `regions`, `scm_integrations`, `keys`, `users`, `tokens` ou `organizations` sous `/v1/`
+**Then** la requete part vers l'API d'authentification. `/v1/projects` part vers la target
+
+### AC-69.9 Variantes de l'echange
+
+**Given** un blob `terraform-scalingo` au scope `*:*`
+**When** le client envoie une autre ecriture de `/v1/tokens/exchange` (slash final, encodage, casse, sous-chemin)
+**Then** la reponse est `403`, sans appel amont
+
+### AC-69.10 Bearer reserve a ce mode
+
+**Given** un blob d'un autre mode
+**When** le client presente la cle dans `Authorization`, en Bearer ou en Basic
+**Then** la reponse est `401 missing_key`, sans appel amont
+
+### AC-69.11 La cle ne part jamais en amont
+
+**Given** un blob `terraform-scalingo`
+**When** le client s'authentifie par `X-FGP-Key` ou par le JWT
+**Then** les deux passent, et aucun appel amont ne contient la cle ni le JWT de FGP
+
+### AC-69.12 Target hors Scalingo
+
+**Given** une target `https://example.com`, ou un hote Scalingo en `http`, meme declare dans `SCALINGO_API_URL`
+**When** on appelle le proxy, puis `POST /api/generate`
+**Then** la reponse est `403 target_forbidden` au proxy sans appel amont, et `400 invalid_target` a la generation
+
+### AC-69.13 `Location`
+
+**Given** une reponse amont portant une `Location`
+**When** FGP la relaie
+**Then** elle est reecrite sous `FGP_PUBLIC_URL` si elle vise l'amont, et retiree si la variable est absente ou si elle vise un autre hote
+
+### AC-69.14 Test de configuration
+
+**Given** une configuration `terraform-scalingo`
+**When** on appelle `POST /api/test-proxy`
+**Then** le verdict est celui du proxy pour la meme requete, avec le meme bearer en cache. Un 401 de l'amont le retire
+
+### AC-69.15 Target avec un chemin de base
+
+**Given** une target Scalingo finissant par `/v1`
+**When** on appelle le proxy, puis `POST /api/generate`
+**Then** la reponse est `403 target_forbidden` sans appel amont, et `400 invalid_target` a la generation
+
+### AC-69.16 `Location` et `FGP_PUBLIC_URL`
+
+**Given** une `Location` qui vise l'amont
+**When** `FGP_PUBLIC_URL` est en `http` hors hote local
+**Then** l'en-tete est retire. En `https`, la query et le fragment de la variable ne sont pas repris
+
+### AC-69.17 Recherche en cours pendant un renommage
+
+**Given** une recherche de nom partie avant un renommage hors scope
+**When** elle se termine apres lui
+**Then** elle est refaite, et la requete en attente comme l'appel suivant par ID sont refuses en `403 scope_denied`
+
+### AC-69.18 Verdict local de l'interface
+
+**Given** le mode `terraform-scalingo` dans la page de configuration
+**When** l'utilisateur saisit un chemin dans le testeur de scopes
+**Then** aucun verdict local n'est affiche, et le bouton Tester reste actif. Test : `tests/testu/ui/local-verdict.test.ts`
+
+### AC-69.19 Bearer revoque
+
+**Given** un bearer en cache que Scalingo refuse en 401
+**When** le client appelle une app
+**Then** la recherche du nom est rejouee une fois avec un nouveau bearer. Un 401 sur la requete relayee est rendu tel quel, sans rejeu, et l'appel suivant emploie un nouveau bearer
+
+### AC-69.20 `SCALINGO_API_URL` avec un slash final
+
+**Given** `SCALINGO_API_URL` finissant par `/`
+**When** la target designe la meme URL, avec ou sans slash
+**Then** elle est acceptee
+
+### AC-69.21 Recherche bornee
+
+**Given** une reponse de recherche de plus de 128 Ko, vide ou illisible, ou sans reponse apres 10 secondes, echange de token, second essai et attente d'une recherche refaite compris
+**When** le client appelle `/v1/apps/{id}`
+**Then** la reponse est `502 app_resolution_failed`, ou `502 auth_exchange_failed` si l'echange est en cause
+
+### AC-69.22 Memes appels pour tous les refus
+
+**Given** une app inconnue et une app hors scope
+**When** le client appelle chacune trois fois de suite
+**Then** une seule recherche part pour chacune. Une creation d'app passee par FGP remet la recherche a zero
 
 ## Assumptions : proprietes cryptographiques non directement testables
 

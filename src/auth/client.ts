@@ -11,9 +11,12 @@ export interface ScalingoAddon {
   plan: string;
 }
 
+function stripTrailingSlashes(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
 export function resolveScalingoApiUrl(apiUrl?: string): string {
-  const resolved = apiUrl || readEnv("SCALINGO_API_URL") || DEFAULT_API_URL;
-  return resolved.replace(/\/+$/, "");
+  return stripTrailingSlashes(apiUrl || readEnv("SCALINGO_API_URL") || DEFAULT_API_URL);
 }
 
 // Ce mode presente un bearer de compte a l'hote designe : l'agnosticisme est une
@@ -21,37 +24,53 @@ export function resolveScalingoApiUrl(apiUrl?: string): string {
 export function isScalingoHost(rawUrl: string): boolean {
   const parsed = parseTargetUrl(rawUrl);
   if ("error" in parsed) return false;
-  return parsed.url.hostname === "scalingo.com" || parsed.url.hostname.endsWith(".scalingo.com");
+  // Un point final designe le meme hote DNS.
+  const hostname = parsed.url.hostname.replace(/\.$/, "");
+  return hostname === "scalingo.com" || hostname.endsWith(".scalingo.com");
 }
 
 // Les valeurs d'origine operateur ne viennent pas d'un appelant : elles echappent a la
 // contrainte d'hote, ce qui permet aussi aux tests de pointer un mock local.
 export function isOperatorScalingoUrl(rawUrl: string): boolean {
-  return (
-    rawUrl === (readEnv("SCALINGO_API_URL") ?? "") ||
-    rawUrl === (readEnv("SCALINGO_AUTH_URL") ?? "")
+  const url = stripTrailingSlashes(rawUrl);
+  if (url === "") return false;
+  return [readEnv("SCALINGO_API_URL"), readEnv("SCALINGO_AUTH_URL")].some(
+    (operatorUrl) => stripTrailingSlashes(operatorUrl ?? "") === url,
   );
 }
 
-export async function exchangeToken(apiToken: string): Promise<string> {
-  const authUrl = readEnv("SCALINGO_AUTH_URL") ?? DEFAULT_AUTH_URL;
+export function resolveScalingoAuthUrl(): string {
+  return stripTrailingSlashes(readEnv("SCALINGO_AUTH_URL") || DEFAULT_AUTH_URL);
+}
+
+export class TokenExchangeError extends Error {}
+
+export async function exchangeToken(apiToken: string, signal?: AbortSignal): Promise<string> {
   const credentials = btoa(`:${apiToken}`);
 
-  const response = await egressFetch(new URL(`${authUrl}/v1/tokens/exchange`), {
+  const response = await egressFetch(new URL(`${resolveScalingoAuthUrl()}/v1/tokens/exchange`), {
     method: "POST",
     headers: {
       Authorization: `Basic ${credentials}`,
       "Content-Type": "application/json",
     },
+    signal,
   });
 
   if (!response.ok) {
-    throw new Error(`Token exchange failed: ${response.status} ${response.statusText}`);
+    throw new TokenExchangeError(
+      `Token exchange failed: ${response.status} ${response.statusText}`,
+    );
   }
 
-  const body = (await response.json()) as { token?: unknown } | null;
+  let body: { token?: unknown } | null;
+  try {
+    body = (await response.json()) as typeof body;
+  } catch {
+    throw new TokenExchangeError("Token exchange failed: unreadable response");
+  }
   if (typeof body?.token !== "string") {
-    throw new Error("Token exchange failed: unexpected response format");
+    throw new TokenExchangeError("Token exchange failed: unexpected response format");
   }
 
   return body.token as string;
