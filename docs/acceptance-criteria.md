@@ -2908,7 +2908,7 @@ La regle est `autorise(formeBrute) ET autorise(formeCanonique)`, l'emission etan
 
 **Given** une requete portant `%252f`
 **When** la forme canonique est calculee
-**Then** le decodage percent est repete jusqu'au point fixe, au plus trois tours, et le verdict porte sur la forme finale
+**Then** le decodage percent est repete jusqu'au point fixe, au plus trois tours, et le verdict porte sur la forme finale. Au-dela, voir AC-44.15
 
 ### AC-44.4 Cas legitime GitLab : un identifiant contenant un slash encode reste autorise
 
@@ -2928,7 +2928,7 @@ C'est le critere qui interdit les deux voies naturelles ecartees par l'ADR : ref
 
 **Given** une requete dont le chemin contient `%00` ou un caractere de controle une fois decode
 **When** la requete est traitee
-**Then** la reponse est `400 invalid_request` avec `X-FGP-Source: proxy`. Aucune API ne route la-dessus, et c'est un vecteur de troncature classique
+**Then** la reponse est `403 scope_denied` avec `X-FGP-Source: proxy`. Aucune API ne route la-dessus, et c'est un vecteur de troncature classique
 
 ### AC-44.7 NON-REGRESSION : un chemin sans encodage donne le meme verdict qu'avant
 
@@ -2973,6 +2973,24 @@ Auparavant le mode URL reconstruisait le chemin par `"/" + segments.slice(1).joi
 **Given** un `target` dont le chemin de base se termine par un ou plusieurs slashes
 **When** l'URL sortante est construite pour un chemin proxy donne
 **Then** le chemin proxy est integralement present dans l'URL emise. Un chemin scope qui disparait de la requete emise est la forme la plus dangereuse de divergence entre ce qui est controle et ce qui part
+
+### AC-44.14 Un chemin indecodable est refuse
+
+**Given** un scope `GET:/v1/apps/ok/*` ou `*:*`, et une requete dont le chemin porte un echappement invalide : `%` seul, `%zz`, `%FF`, `%u002f`, ou `%25FF` qui le revele au second decodage
+**When** le verdict est calcule, en mode URL comme en mode header
+**Then** l'acces est refuse sur l'axe `invalid_path`, le proxy repond 403 `scope_denied` et rien ne part vers la cible. `/v1/apps/ok/%FF/..%2F..%2Fautre` est le cas de reference : l'echappement invalide ne doit jamais masquer la traversee qui le suit
+
+### AC-44.15 Un encodage trop profond est refuse
+
+**Given** un chemin encore encode apres trois tours de decodage
+**When** le verdict est calcule
+**Then** l'acces est refuse sur l'axe `invalid_path`. Un chemin qui atteint son point fixe en trois tours est juge normalement sur sa forme finale
+
+### AC-44.16 Un % litteral encode reste autorise
+
+**Given** un scope `GET:/v1/apps/ok/*` et une requete sur `/v1/apps/ok/100%25`
+**When** le verdict est calcule
+**Then** l'acces est autorise et le chemin est emis tel que presente. Le `%` litteral ne masque rien : `/v1/apps/ok/100%25/..%252F..%252Fautre` est refuse sur l'axe `path_encoded`. `50%25de` est refuse, il est indiscernable d'un double encodage de `%de`
 
 ---
 

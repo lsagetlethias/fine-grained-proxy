@@ -77,6 +77,8 @@ test("AC-44.10: la regle des deux formes est monotone, elle n'ouvre jamais un ac
     [["GET:/v1/items"], "GET", "/v1/items?action=delete"],
     [["GET:/v1/items"], "POST", "/v1/items"],
     [["GET:/v1/a/*"], "GET", "/v1/a/b/../../c"],
+    [["GET:/v1/a/*"], "GET", "/v1/a/%FF/..%2F..%2Fc"],
+    [["GET:/v1/a/*"], "GET", "/v1/a/100%25"],
   ];
 
   let resserres = 0;
@@ -115,6 +117,66 @@ test("AC-44.11: un scope en correspondance exacte avec du percent-encoding devie
     checkRequestAccess(["GET:/projects/*"], "GET", "/projects/groupe%2Fprojet").allowed,
     true,
   );
+});
+
+test("AC-44.14: un echappement invalide n'eteint pas le controle de la forme canonique", () => {
+  const scopes = ["GET:/v1/apps/ok/*"];
+  const chemins = [
+    "/v1/apps/ok/%FF/..%2F..%2Fautre",
+    "/v1/apps/ok/%/..%2F..%2Fautre",
+    "/v1/apps/ok/%zz/..%2F..%2Fautre",
+    "/v1/apps/ok/..%2Fautre%FF",
+    "/v1/apps/ok/%c0%af",
+    "/v1/apps/ok/%u002e%u002e",
+    "/v1/apps/ok/100%",
+    // Invalide au second tour seulement.
+    "/v1/apps/ok/%25FF/..%252F..%252Fautre",
+    "/v1/apps/ok/%25FF",
+    "/v1/apps/ok/%25u002e%25u002e%25u002fautre",
+  ];
+  for (const chemin of chemins) {
+    const v = checkRequestAccess(scopes, "GET", chemin);
+    assertEquals(v.allowed, false, chemin);
+    assertEquals(v.denial?.axis, "invalid_path", chemin);
+    assertEquals(checkRequestAccess(["*:*"], "GET", chemin).allowed, false, `*:* ${chemin}`);
+  }
+});
+
+test("AC-44.15: un encodage plus profond que trois tours est refuse, pas ignore", () => {
+  const scopes = ["GET:/v1/apps/ok/*"];
+  const trois = checkRequestAccess(scopes, "GET", "/v1/apps/ok/..%25252Fautre");
+  assertEquals(trois.allowed, false);
+  assertEquals(trois.denial?.axis, "path_encoded");
+
+  const quatre = checkRequestAccess(scopes, "GET", "/v1/apps/ok/..%2525252Fautre");
+  assertEquals(quatre.allowed, false);
+  assertEquals(quatre.denial?.axis, "invalid_path");
+
+  // Exactement trois tours atteignent le point fixe : la borne ne doit pas mordre dessus.
+  assertEquals(checkRequestAccess(scopes, "GET", "/v1/apps/ok/a%25252Fb").allowed, true);
+});
+
+test("AC-44.16: un % litteral encode %25 reste autorise, sans rien masquer", () => {
+  const scopes = ["GET:/v1/apps/ok/*"];
+  for (const chemin of ["/v1/apps/ok/100%25", "/v1/apps/ok/100%25/x", "/v1/apps/ok/5%25%20net"]) {
+    assertEquals(checkRequestAccess(scopes, "GET", chemin).allowed, true, chemin);
+  }
+  assertEquals(canonicalizePath("/v1/100%25"), "/v1/100%");
+
+  for (const chemin of [
+    "/v1/apps/ok/100%25/..%2F..%2Fautre",
+    "/v1/apps/ok/100%25/..%252F..%252Fautre",
+    // Le % litteral se recombine avec ce que le tour suivant decode.
+    "/v1/apps/ok/..%252%2566autre",
+  ]) {
+    const v = checkRequestAccess(scopes, "GET", chemin);
+    assertEquals(v.allowed, false, chemin);
+    assertEquals(v.denial?.axis, "path_encoded", chemin);
+  }
+
+  // Cout assume : un % litteral suivi de deux chiffres hexadecimaux est indiscernable
+  // d'un double encodage. Il passe si les octets sont valides, il est refuse sinon.
+  assertEquals(checkRequestAccess(scopes, "GET", "/v1/apps/ok/50%25de").allowed, false);
 });
 
 test("AC-46.1: la query n'est pas contrainte et le verdict le dit", () => {
