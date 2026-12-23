@@ -361,7 +361,16 @@ export function setupTestScope(
         upstream?: { status: number; body: unknown };
       };
 
-      if (!data.allowed) {
+      if (data.reason === "answered_by_proxy") {
+        verdictSpan.textContent = "Proxy : r\u00e9pond lui-m\u00eame \u00e0 cet \u00e9change";
+        verdictSpan.className = "text-sm font-medium text-green-600 dark:text-green-400";
+      } else if (data.reason === "app_resolution_failed") {
+        verdictSpan.textContent = "Proxy : application Scalingo non r\u00e9solue";
+        verdictSpan.className = "text-sm font-medium text-red-600 dark:text-red-400";
+      } else if (data.reason === "target_forbidden") {
+        verdictSpan.textContent = "Proxy : cible refus\u00e9e";
+        verdictSpan.className = "text-sm font-medium text-red-600 dark:text-red-400";
+      } else if (!data.allowed && data.reason !== "auth_exchange_failed") {
         verdictSpan.textContent = "Proxy : acc\u00e8s refus\u00e9 (scope)";
         verdictSpan.className = "text-sm font-medium text-red-600 dark:text-red-400";
       } else if (data.reason === "auth_addon_failed") {

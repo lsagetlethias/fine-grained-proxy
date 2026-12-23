@@ -36,7 +36,10 @@ export function syncAuthModeVisibility(): void {
 
   if (headersSection) headersSection.hidden = !headersMode;
   if (addonSection) addonSection.hidden = !addonMode;
-  if (btnLoadApps) btnLoadApps.classList.toggle("hidden", mode !== "scalingo-exchange");
+  if (btnLoadApps) {
+    const canLoadApps = mode === "scalingo-exchange" || mode === "terraform-scalingo";
+    btnLoadApps.classList.toggle("hidden", !canLoadApps);
+  }
 
   if (!tokenSection || !tokenInput) return;
 

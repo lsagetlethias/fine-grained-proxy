@@ -157,18 +157,41 @@ L'URL seule est inexploitable. Il faut les deux composants pour dechiffrer.
 
 ### Modes d'authentification
 
-Quatre modes string (blob v2/v3) et deux modes structures (blob v4, champ `auth` en objet) :
+Cinq modes string (blob v2/v3) et deux modes structures (blob v4, champ `auth` en objet) :
 
 | Mode | Forme | Comportement |
 |------|-------|-------------|
 | `bearer` | string | `Authorization: Bearer {token}` |
 | `basic` | string | `Authorization: Basic {base64(":"+token)}` |
 | `scalingo-exchange` | string | Exchange token -> bearer temporaire (1h), avec cache en memoire. Affiche « Scalingo API » dans l'UI |
+| `terraform-scalingo` | string | Pour le provider Terraform Scalingo non modifie. FGP repond lui-meme a l'echange de token et lit la cle dans le Bearer. Affiche « Scalingo Terraform » dans l'UI |
 | `header:{name}` | string | Header custom (ex: `header:X-API-Key` -> `X-API-Key: {token}`) |
 | `{ type: "headers" }` | AuthSpec | Plusieurs headers d'authentification envoyes ensemble (8 max). Un seul header retombe sur la forme compacte `header:{name}` |
 | `{ type: "scalingo-addon" }` | AuthSpec | Token d'addon Scalingo obtenu en trois temps et renouvele automatiquement (1h). Affiche « Scalingo Database API » dans l'UI |
 
 Les blobs v2 et v3 restent lisibles sans changement : le passage en v4 n'intervient que si `auth` est un objet. Voir [ADR 0008](docs/adr/0008-auth-structuree-blob-v4.md).
+
+#### Provider Terraform Scalingo
+
+Generer un blob en mode `terraform-scalingo`, puis configurer le provider (verifie avec la 2.8.1) :
+
+```hcl
+provider "scalingo" {
+  api_token    = "<cle FGP>"
+  api_url      = "https://<fgp>/<blob>"
+  auth_api_url = "https://<fgp>/<blob>"
+  region       = ""
+}
+```
+
+- Les scopes s'ecrivent avec le nom de l'app, jamais avec son ID : `GET:/v1/apps/mon-app/*`.
+- `POST:/v1/apps` autorise la creation de n'importe quelle app. Un body filter sur `app.name` limite le nom.
+- Fixer `project_id` dans le `.tf`. Sans lui, le provider affiche un ecart au second plan, avec ou sans FGP.
+- Le blob est un segment d'URL. Certains hebergeurs limitent un segment a 255 caracteres.
+- Le JWT rendu au provider contient la cle FGP. Il est aussi sensible qu'elle.
+- L'API database n'est pas couverte.
+
+Definir `FGP_PUBLIC_URL` sur l'instance pour que le provider attende la fin des operations longues. Voir [ADR 0013](docs/adr/0013-mode-terraform-scalingo.md).
 
 ### Politique de sortie
 
@@ -219,8 +242,9 @@ Requete -> extraire blob (header X-FGP-Blob prioritaire, sinon premier segment U
   -> PBKDF2(client_key + server_salt) -> dechiffrer blob (gunzip + AES-256-GCM)
   -> valider auth mode -> verifier TTL
   -> parser body si body filters requis (POST/PUT/PATCH/DELETE + JSON non vide)
+  -> mode terraform-scalingo : retrouver le nom de l'app aupres de Scalingo
   -> verifier scopes vs methode/path/body
-  -> auth (bearer, basic, header custom, ou scalingo-exchange avec cache)
+  -> auth (bearer, basic, header custom, scalingo-exchange ou terraform-scalingo avec cache)
   -> forward vers config.target (X-FGP-Key et X-FGP-Blob strippes)
   -> renvoyer reponse upstream telle quelle (status/body/headers, Set-Cookie et
      Transfer-Encoding toujours strippes, Content-Encoding/Content-Length seulement
@@ -266,7 +290,7 @@ Les scripts s'appellent aussi par `node --run <script>`, ce que font les scripts
 - [Criteres d'acceptation](docs/acceptance-criteria.md)
 - [Limites fonctionnelles body filters et auth structuree](docs/limits.md)
 - [Changelog](docs/changelog.md)
-- [Architecture Decision Records](docs/adr/), dont [ADR-0009 politique de sortie](docs/adr/0009-politique-de-sortie-du-proxy.md), [ADR-0010 limites de ressources](docs/adr/0010-politique-limites-ressources.md) et [ADR-0011 migration vers Node](docs/adr/0011-migration-deno-vers-node.md) et [ADR-0012 filtrage IP du blob](docs/adr/0012-filtrage-ip-du-blob.md)
+- [Architecture Decision Records](docs/adr/), dont [ADR-0009 politique de sortie](docs/adr/0009-politique-de-sortie-du-proxy.md), [ADR-0010 limites de ressources](docs/adr/0010-politique-limites-ressources.md), [ADR-0011 migration vers Node](docs/adr/0011-migration-deno-vers-node.md), [ADR-0012 filtrage IP du blob](docs/adr/0012-filtrage-ip-du-blob.md) et [ADR-0013 mode Terraform Scalingo](docs/adr/0013-mode-terraform-scalingo.md)
 - [Guide deploiement Scalingo](docs/scalingo-deploy.md)
 - [Guide FGP derriere un reverse proxy](docs/reverse-proxy.md)
 

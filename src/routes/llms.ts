@@ -59,6 +59,14 @@ Authentication modes, set in the \`auth\` field of the blob:
 - \`basic\`: sends \`Authorization: Basic base64(":" + token)\`.
 - \`scalingo-exchange\`: exchanges a Scalingo account token for a bearer, then
   sends it. Cached in memory for 55 minutes.
+- \`terraform-scalingo\`: serves the unmodified Scalingo Terraform provider. In
+  the provider block, set \`api_token\` to the FGP client key, \`api_url\` and
+  \`auth_api_url\` to \`${base}/{blob}\`, and \`region\` to an empty string. FGP
+  answers \`POST /v1/tokens/exchange\` itself with a JWT holding the client key,
+  then reads the key from that JWT. The JWT is as sensitive as \`X-FGP-Key\`.
+  The target must be a Scalingo host. Scopes name apps by name, even when the
+  request carries an app ID: FGP looks the name up first. The Scalingo database
+  API is not covered.
 - \`header:{name}\`: sends \`{name}: {token}\`, for APIs that do not use
   \`Authorization\`.
 - \`{"type": "headers", "headers": [{"name": "...", "value": "..."}]}\`: sends
@@ -151,7 +159,8 @@ Error codes produced by FGP on the proxy route (\`X-FGP-Source: proxy\`):
 - 400 \`invalid_auth_mode\`: the blob declares an auth mode this instance ignores.
 - 400 \`invalid_body\`: body filters are required but the body is not valid JSON.
 - 400 \`unsupported_regex\`: a scope regex falls outside the accepted dialect.
-- 401 \`missing_key\`: the \`X-FGP-Key\` header is absent.
+- 401 \`missing_key\`: the \`X-FGP-Key\` header is absent, and so is the key that
+  \`terraform-scalingo\` reads from \`Authorization\`.
 - 401 \`invalid_credentials\`: wrong client key, or corrupted or malformed blob.
 - 403 \`scope_denied\`: no scope matches the method, path or body.
 - 403 \`ip_forbidden\`: the source address is outside the blob \`ipFilters\`, or the
@@ -163,6 +172,8 @@ Error codes produced by FGP on the proxy route (\`X-FGP-Source: proxy\`):
 - 500 \`internal_error\`: unexpected proxy failure.
 - 502 \`upstream_unreachable\`: the target API could not be reached at all.
 - 502 \`auth_exchange_failed\`: the Scalingo token exchange was refused.
+- 502 \`app_resolution_failed\`: \`terraform-scalingo\` only, the Scalingo app behind the
+  requested ID could not be looked up. An unknown app is a 403 \`scope_denied\`.
 - 502 \`auth_addon_failed\`: no Scalingo database token could be obtained.
 
 Anything else is an upstream status forwarded verbatim with

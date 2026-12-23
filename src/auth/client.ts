@@ -33,11 +33,14 @@ export function isOperatorScalingoUrl(rawUrl: string): boolean {
   );
 }
 
+export function resolveScalingoAuthUrl(): string {
+  return (readEnv("SCALINGO_AUTH_URL") || DEFAULT_AUTH_URL).replace(/\/+$/, "");
+}
+
 export async function exchangeToken(apiToken: string): Promise<string> {
-  const authUrl = readEnv("SCALINGO_AUTH_URL") ?? DEFAULT_AUTH_URL;
   const credentials = btoa(`:${apiToken}`);
 
-  const response = await egressFetch(new URL(`${authUrl}/v1/tokens/exchange`), {
+  const response = await egressFetch(new URL(`${resolveScalingoAuthUrl()}/v1/tokens/exchange`), {
     method: "POST",
     headers: {
       Authorization: `Basic ${credentials}`,

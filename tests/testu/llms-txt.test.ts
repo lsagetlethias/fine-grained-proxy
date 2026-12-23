@@ -165,11 +165,12 @@ test("AC-40.19: les trois non-garanties de la politique de sortie sont dites", (
   assertStringIncludes(flat, "are stripped before forwarding");
 });
 
-test("AC-40.8: les six modes d'authentification sont nommes", () => {
+test("AC-40.8: les sept modes d'authentification sont nommes", () => {
   for (const mode of [
     "bearer",
     "basic",
     "scalingo-exchange",
+    "terraform-scalingo",
     "header:",
     "headers",
     "scalingo-addon",

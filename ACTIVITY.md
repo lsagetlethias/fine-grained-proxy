@@ -526,3 +526,14 @@ Une vingtaine de commits sur la journée, de deux natures qui ne se mélangent p
   - **`%25FF`, `50%25de` et `%uXXXX` sont refusés.** Les deux premiers sont indiscernables d'un double encodage. Le troisième est décodé par certains serveurs
   - **Les chemins hors UTF-8 (`caf%E9`) sont refusés même avec `*:*`.** Leur forme canonique ne peut pas être établie
 - **Non mesuré** : l'effet réel dépend de la façon dont l'API cible décode ses chemins
+
+## 2026-12-23 : mode `terraform-scalingo`
+
+- **Changements** :
+  - Nouveau mode d'auth pour le provider Terraform Scalingo 2.8.1 non modifié, dans `src/auth/terraform-scalingo.ts`. FGP répond lui-même à l'échange de token et lit la clé dans le JWT
+  - Nouveau code `502 app_resolution_failed`
+- **Décisions** (ADR-0013) :
+  - Le nom de l'app est lu chez Scalingo avant le contrôle des scopes. C'est la seule exception à l'ordre de l'ADR-0009
+  - `Location` est réécrite sous `FGP_PUBLIC_URL` ou retirée, pour que la clé ne parte pas chez Scalingo
+- **Vérifications** : plan, apply, second plan sans écart, modification et destroy passent avec le vrai binaire du provider 2.8.1 sous OpenTofu 1.13.11, avec et sans `FGP_PUBLIC_URL`. Une app hors scope est refusée. L'amont était un faux Scalingo à état
+- **Reste à vérifier** : une recette contre la vraie API Scalingo, dont la forme réelle de `Location`
