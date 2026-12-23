@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.1.1...v1.2.0) (2026-12-23)
+
+
+### Features
+
+* **ui:** la version s'affiche dans le pied de page à côté du commit ([b120a99](https://github.com/lsagetlethias/fine-grained-proxy/commit/b120a99d98ad85fdfcf930241c9c215f8125b59b))
+
 ## [1.1.1](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.1.0...v1.1.1) (2026-12-23)
 
 
