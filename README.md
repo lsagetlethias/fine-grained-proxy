@@ -13,7 +13,15 @@ Beaucoup d'APIs ne proposent pas de tokens a granularite fine. FGP permet de gen
 ### Prerequis
 
 - [Node](https://nodejs.org/) 26 (voir `.nvmrc` et le champ `engines` de `package.json`)
-- [pnpm](https://pnpm.io/) 10
+- [pnpm](https://pnpm.io/) 12, la version exacte est epinglee par le champ `packageManager` de `package.json`
+
+Installer pnpm 12 avant le premier `pnpm install` :
+
+```bash
+npm install -g pnpm@12
+```
+
+Un pnpm 10 deja installe peut echouer en `ENOEXEC` en basculant de lui-meme sur la 12. Si `pnpm -v` echoue encore apres cette commande, un ancien lanceur passe devant dans le `PATH` : `which -a pnpm` le localise.
 
 ### Variables d'environnement
 
