@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.2.0...v1.2.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **scopes:** un échappement invalide ne contourne plus le scope ([#72](https://github.com/lsagetlethias/fine-grained-proxy/issues/72)) ([c42c6d7](https://github.com/lsagetlethias/fine-grained-proxy/commit/c42c6d7097fe6bbdd2befd48f82b8df42112848e))
+
 ## [1.2.0](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.1.1...v1.2.0) (2026-12-23)
 
 
