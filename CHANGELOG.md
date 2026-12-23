@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.1.0...v1.1.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** hono 5.0.5 et node-server 2.1.13 en production ([ad5b09c](https://github.com/lsagetlethias/fine-grained-proxy/commit/ad5b09c33c28667eabc2ef07658ad02942900cde))
+
 ## [1.1.0](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.0.0...v1.1.0) (2026-12-13)
 
 
