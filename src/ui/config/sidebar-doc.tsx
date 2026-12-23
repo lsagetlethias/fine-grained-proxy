@@ -272,9 +272,9 @@ export function DocPanel() {
               FGP n'a pas pu obtenir de credentials ou joindre l'API cible
             </p>
             <p class="mt-1">
-              Ces trois erreurs sont les seules 502 produites par FGP. Toute autre 502 vient de
-              votre API cible : v&eacute;rifiez <code class="font-mono text-xs">X-FGP-Source</code>{" "}
-              avant de conclure.
+              Ces erreurs sont les seules 502 produites par FGP. Toute autre 502 vient de votre API
+              cible : v&eacute;rifiez <code class="font-mono text-xs">X-FGP-Source</code> avant de
+              conclure.
             </p>
             <dl class="mt-1 space-y-2">
               <div>
@@ -305,6 +305,15 @@ export function DocPanel() {
                   Mode Scalingo Database API : impossible d'obtenir un token de base de
                   donn&eacute;es. Le token de compte est invalide, ou il n'a pas acc&egrave;s
                   &agrave; la base configur&eacute;e dans ce blob.
+                </dd>
+              </div>
+              <div>
+                <dt class="font-medium text-gray-800 dark:text-gray-200">
+                  <code class="font-mono text-xs">app_resolution_failed</code> (502)
+                </dt>
+                <dd>
+                  Mode Scalingo Terraform : l'API Scalingo n'a pas permis de retrouver le nom de
+                  l'app demand&eacute;e. R&eacute;essayez plus tard.
                 </dd>
               </div>
             </dl>
@@ -426,6 +435,10 @@ export function DocPanel() {
                 <li>
                   Scalingo Database API : token d'addon obtenu en trois temps, valable 1h et
                   renouvel&eacute; automatiquement
+                </li>
+                <li>
+                  Scalingo Terraform (<code class="font-mono text-xs">terraform-scalingo</code>) :
+                  pour le provider Terraform Scalingo, sans le modifier
                 </li>
                 <li>
                   Headers multiples : jusqu'&agrave; 8 headers d'authentification envoy&eacute;s

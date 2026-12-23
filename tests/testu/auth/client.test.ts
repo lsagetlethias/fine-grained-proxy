@@ -91,7 +91,10 @@ test("AC-43.18 ter: table des hotes acceptes et des faux amis", () => {
     ["https://api.osc-fr1.scalingo.com", true],
     ["https://scalingo.com", true],
     ["https://api.osc-secnum-fr1.scalingo.com/", true],
+    ["https://api.osc-fr1.scalingo.com.", true],
+    ["https://scalingo.com.", true],
     ["https://collecteur.example", false],
+    ["https://evil-scalingo.com.", false],
     // Le suffixe se lit sur le hostname, pas sur la chaine : ces trois formes contiennent
     // toutes « scalingo.com » et aucune n'est un hote Scalingo.
     ["https://scalingo.com.collecteur.example", false],

@@ -5,6 +5,19 @@ import { checkClientKey } from "../crypto/client-key.ts";
 import { obtainAddonToken, obtainBearerViaExchange } from "../auth/credentials.ts";
 import { isAuthSpec, isScalingoAddonSpec } from "../auth/spec.ts";
 import {
+  clientKeyFromAuthorization,
+  forgetAppsAfterWrite,
+  forgetRejectedBearer,
+  isExchangeRequest,
+  isPathAccepted,
+  isScalingoTarget,
+  issueJwt,
+  resolveScopePath,
+  rewriteLocation,
+  TERRAFORM_SCALINGO_AUTH,
+  upstreamBaseFor,
+} from "../auth/terraform-scalingo.ts";
+import {
   assertPublicHost,
   buildUpstreamUrl,
   EgressFailure,
@@ -99,7 +112,7 @@ async function buildAuthHeaders(config: BlobConfig): Promise<Headers> {
     headers.set("Authorization", `Bearer ${token}`);
   } else if (auth === "basic") {
     headers.set("Authorization", `Basic ${btoa(":" + token)}`);
-  } else if (auth === "scalingo-exchange") {
+  } else if (auth === "scalingo-exchange" || auth === TERRAFORM_SCALINGO_AUTH) {
     const bearer = await obtainBearerViaExchange(token);
     headers.set("Authorization", `Bearer ${bearer}`);
   } else if (auth.startsWith("header:")) {
@@ -253,7 +266,9 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
     return jsonError(c, 414, "blob_too_large", "Encrypted blob exceeds maximum size");
   }
 
-  const clientKey = c.req.header("X-FGP-Key");
+  const headerKey = c.req.header("X-FGP-Key");
+  const clientKey =
+    headerKey || clientKeyFromAuthorization(c.req.header("Authorization"), c.req.method, proxyPath);
   if (!clientKey) {
     return jsonError(c, 401, "missing_key", "X-FGP-Key header is required");
   }
@@ -279,6 +294,13 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
       return jsonError(c, 400, err.code, err.message);
     }
     return jsonError(c, 401, "invalid_credentials", "Unable to decrypt token");
+  }
+
+  // Une cle lue dans Authorization ne vaut que pour ce mode : ailleurs, cet en-tete reste
+  // sans effet et la reponse est celle d'une cle absente (ADR-0013 D3).
+  const isTerraform = config.auth === TERRAFORM_SCALINGO_AUTH;
+  if (!headerKey && !isTerraform) {
+    return jsonError(c, 401, "missing_key", "X-FGP-Key header is required");
   }
 
   if (isExpired(config)) {
@@ -314,13 +336,51 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
     }
   }
 
-  const validAuthModes = ["bearer", "basic", "scalingo-exchange"];
+  const validAuthModes = ["bearer", "basic", "scalingo-exchange", TERRAFORM_SCALINGO_AUTH];
   if (
     typeof config.auth === "string" &&
     !validAuthModes.includes(config.auth) &&
     !config.auth.startsWith("header:")
   ) {
     return jsonError(c, 400, "invalid_auth_mode", "Unsupported auth mode: " + config.auth);
+  }
+
+  const finish = (response: Response) =>
+    finishWithCapture(
+      c,
+      config,
+      blobRaw,
+      derivedKey,
+      proxyPath,
+      startedAt,
+      logsActive,
+      false,
+      null,
+      response,
+    );
+
+  if (isTerraform) {
+    if (isExchangeRequest(c.req.method, proxyPath)) {
+      const response = c.json({ token: await issueJwt(clientKey, config) });
+      response.headers.set(FGP_SOURCE_HEADER, FGP_SOURCE_PROXY);
+      response.headers.set("Cache-Control", "no-store");
+      return await finish(response);
+    }
+    if (!isPathAccepted(proxyPath)) {
+      return await finish(
+        jsonError(c, 403, "scope_denied", "Insufficient permissions for this action"),
+      );
+    }
+    if (!isScalingoTarget(config.target)) {
+      return await finish(
+        jsonError(
+          c,
+          403,
+          "target_forbidden",
+          "Target must be an HTTPS Scalingo host without a base path for this auth mode",
+        ),
+      );
+    }
   }
 
   const methodsWithBody = ["POST", "PUT", "PATCH", "DELETE"];
@@ -390,7 +450,19 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
     }
   }
 
-  const proxyPathWithQuery = proxyPath + new URL(c.req.url).search;
+  // Seul appel reseau place avant les scopes : ils portent le nom de l'app, la requete son ID.
+  // Il est borne et n'apprend rien a l'appelant (ADR-0013 D6).
+  let scopePath = proxyPath;
+  if (isTerraform) {
+    const resolved = await resolveScopePath(proxyPath, config);
+    if ("denial" in resolved) {
+      const { status, code, message } = resolved.denial;
+      return await finish(jsonError(c, status, code, message));
+    }
+    scopePath = resolved.path;
+  }
+
+  const proxyPathWithQuery = scopePath + new URL(c.req.url).search;
   const verdict = checkRequestAccess(config.scopes, c.req.method, proxyPathWithQuery, parsedBody);
   if (!verdict.allowed) {
     return await finishWithCapture(
@@ -409,7 +481,9 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
 
   // Apres la verification des scopes : un appelant hors scope ne doit ni declencher de
   // resolution DNS, ni apprendre quoi que ce soit sur la destination configuree.
-  const parsedTarget = parseTargetUrl(config.target);
+  const parsedTarget = parseTargetUrl(
+    isTerraform ? upstreamBaseFor(proxyPath, config.target) : config.target,
+  );
   if ("error" in parsedTarget) {
     return await finishWithCapture(
       c,
@@ -446,7 +520,7 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
   } catch (err) {
     const credentialsError = isScalingoAddonSpec(config.auth)
       ? { code: "auth_addon_failed", message: "Unable to obtain addon token" }
-      : config.auth === "scalingo-exchange"
+      : config.auth === "scalingo-exchange" || isTerraform
         ? { code: "auth_exchange_failed", message: "Unable to exchange Scalingo token" }
         : null;
     if (!credentialsError) throw err;
@@ -466,7 +540,12 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
 
   let upstream: Response;
   try {
-    upstream = await forwardRequest(c, parsedTarget.url, proxyPath, authHeaders);
+    try {
+      upstream = await forwardRequest(c, parsedTarget.url, proxyPath, authHeaders);
+    } finally {
+      // Meme sans reponse, l'amont a pu appliquer l'ecriture.
+      if (isTerraform) forgetAppsAfterWrite(c.req.method, proxyPath);
+    }
   } catch (err) {
     // Seules les issues connues du point de sortie donnent un 502 : tout le reste est une
     // panne locale, qui doit remonter a app.onError et s'y voir, pas se deguiser en API
@@ -487,6 +566,10 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
   }
 
   const forwarded = handleUpstreamResponse(upstream);
+  if (isTerraform) {
+    rewriteLocation(forwarded, parsedTarget.url, proxyPath, blobRaw);
+    forgetRejectedBearer(upstream.status, authHeaders.get("Authorization"));
+  }
   return await finishWithCapture(
     c,
     config,

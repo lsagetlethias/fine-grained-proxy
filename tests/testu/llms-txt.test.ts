@@ -165,17 +165,24 @@ test("AC-40.19: les trois non-garanties de la politique de sortie sont dites", (
   assertStringIncludes(flat, "are stripped before forwarding");
 });
 
-test("AC-40.8: les six modes d'authentification sont nommes", () => {
+test("AC-40.8: les sept modes d'authentification sont nommes", () => {
   for (const mode of [
     "bearer",
     "basic",
     "scalingo-exchange",
+    "terraform-scalingo",
     "header:",
     "headers",
     "scalingo-addon",
   ]) {
     assertStringIncludes(doc, mode);
   }
+});
+
+test("llms.txt documente la reecriture de Location du mode terraform-scalingo", () => {
+  const flat = doc.replace(/\s+/g, " ");
+  assertStringIncludes(flat, "except in `terraform-scalingo` mode");
+  assertStringIncludes(flat, "`FGP_PUBLIC_URL` in HTTPS");
 });
 
 test("AC-40.9: les liens absolus suivent l'origine passee au rendu", () => {

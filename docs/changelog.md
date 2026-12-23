@@ -2,6 +2,9 @@
 
 ## 23 décembre 2026
 
+- Nouveau mode « Scalingo Terraform » : le provider Terraform Scalingo passe par FGP sans être modifié, avec la clé FGP dans `api_token` et l'URL avec blob dans `api_url` et `auth_api_url`. Les scopes s'écrivent avec le nom de l'app. L'API database n'est pas couverte
+- Nouvelle erreur `502 app_resolution_failed`, propre à ce mode : l'API Scalingo n'a pas permis de retrouver le nom de l'app
+- **Opérateurs** : définissez `FGP_PUBLIC_URL` si l'instance sert ce mode. Sans elle, Terraform n'attend pas la fin des opérations longues
 - Le pied de page affiche la version de FGP à côté du commit, avec un lien vers ses notes de version
 - **Sécurité** : un chemin qui contient un échappement invalide, comme `%FF` ou un `%` seul, est refusé en `403 scope_denied`. Avant, cet échappement désactivait le contrôle du chemin décodé : avec le scope `GET:/v1/apps/ok/*`, une requête sur `/v1/apps/ok/%FF/..%2F..%2Fautre` partait vers l'API cible. Les versions 1.1.0 à 1.2.0 sont concernées
 - **Breaking** : un chemin encodé dans un autre jeu que l'UTF-8 (`caf%E9`) ou encodé plus de trois fois est refusé, même avec le scope `*:*`. Un `%` littéral encodé `%25`, comme dans `100%25`, passe toujours, sauf si le chemin décodé contient alors un échappement invalide (`50%25de`, `%25FF`, `%25u002f`)

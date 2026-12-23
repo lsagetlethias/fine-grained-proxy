@@ -11,11 +11,15 @@ export interface TokenCache {
   getInflight(key: string): Promise<string> | undefined;
   setInflight(key: string, promise: Promise<string>): void;
   deleteInflight(key: string): void;
+  deleteValue(value: string): void;
   clearExpired(): void;
   reset(): void;
 }
 
-export function createTokenCache(ttlMs: number = CACHE_TTL_MS): TokenCache {
+export function createTokenCache(
+  ttlMs: number = CACHE_TTL_MS,
+  maxEntries: number = Number.POSITIVE_INFINITY,
+): TokenCache {
   const store = new Map<string, CacheEntry>();
   const inflight = new Map<string, Promise<string>>();
 
@@ -30,6 +34,10 @@ export function createTokenCache(ttlMs: number = CACHE_TTL_MS): TokenCache {
       return entry.value;
     },
     set(key, value) {
+      if (!store.has(key) && store.size >= maxEntries) {
+        const oldest = store.keys().next();
+        if (!oldest.done) store.delete(oldest.value);
+      }
       store.set(key, { value, expiresAt: Date.now() + ttlMs });
     },
     getInflight(key) {
@@ -40,6 +48,11 @@ export function createTokenCache(ttlMs: number = CACHE_TTL_MS): TokenCache {
     },
     deleteInflight(key) {
       inflight.delete(key);
+    },
+    deleteValue(value) {
+      for (const [key, entry] of store) {
+        if (entry.value === value) store.delete(key);
+      }
     },
     clearExpired() {
       const now = Date.now();
@@ -71,10 +84,15 @@ export async function hashToken(...parts: string[]): Promise<string> {
 export const bearerCache = createTokenCache();
 export const addonTokenCache = createTokenCache();
 
+// L'identifiant vient de l'appelant, d'ou le plafond d'entrees. La duree borne le temps
+// pendant lequel une app renommee ailleurs garde les droits de son ancien nom (ADR-0013 D6).
+export const appNameCache = createTokenCache(30 * 1000, 1000);
+
 export function cachedSingleflight(
   cache: TokenCache,
   key: string,
   produce: () => Promise<string>,
+  waitForNewer: (newer: Promise<string>) => Promise<string> = (newer) => newer,
 ): Promise<string> {
   cache.clearExpired();
 
@@ -84,16 +102,22 @@ export function cachedSingleflight(
   const pending = cache.getInflight(key);
   if (pending) return pending;
 
-  const promise = produce()
-    .then((value) => {
+  // Le resultat d'une promesse que `reset` a evincee date d'avant l'invalidation : il n'est ni
+  // memorise ni rendu aux requetes en attente, qui suivent une recherche plus recente.
+  const promise: Promise<string> = produce().then(
+    (value) => {
+      if (cache.getInflight(key) !== promise) {
+        return waitForNewer(cachedSingleflight(cache, key, produce, waitForNewer));
+      }
       cache.set(key, value);
       cache.deleteInflight(key);
       return value;
-    })
-    .catch((err) => {
-      cache.deleteInflight(key);
+    },
+    (err) => {
+      if (cache.getInflight(key) === promise) cache.deleteInflight(key);
       throw err;
-    });
+    },
+  );
 
   cache.setInflight(key, promise);
   return promise;
@@ -102,4 +126,5 @@ export function cachedSingleflight(
 export function _resetStoreForTests(): void {
   bearerCache.reset();
   addonTokenCache.reset();
+  appNameCache.reset();
 }

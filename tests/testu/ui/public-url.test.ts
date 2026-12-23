@@ -1,7 +1,8 @@
 import { afterEach, test } from "node:test";
 
 import { assertEquals, assertStringIncludes } from "../../_assert.ts";
-import { Layout, publicUrl } from "../../../src/ui/layout.tsx";
+import { publicUrl } from "../../../src/public-url.ts";
+import { Layout } from "../../../src/ui/layout.tsx";
 
 function setPublicUrl(value: string | null) {
   if (value === null) delete process.env.FGP_PUBLIC_URL;

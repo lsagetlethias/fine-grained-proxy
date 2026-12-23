@@ -380,6 +380,19 @@ export function AuthModesGuide() {
           </p>
         </div>
         <div>
+          <p class="font-medium text-gray-700 dark:text-gray-300">
+            <code class="font-mono">terraform-scalingo</code>
+          </p>
+          <p>
+            Pour le provider Terraform Scalingo. Mettez la cl&eacute; FGP dans{" "}
+            <code class="font-mono">api_token</code>, l'URL avec blob dans{" "}
+            <code class="font-mono">api_url</code> et <code class="font-mono">auth_api_url</code>,
+            et <code class="font-mono">region = ""</code>. Les scopes s'&eacute;crivent avec le nom
+            de l'app, m&ecirc;me si le provider l'appelle par son ID. L'API database n'est pas
+            couverte.
+          </p>
+        </div>
+        <div>
           <p class="font-medium text-gray-700 dark:text-gray-300">Headers multiples</p>
           <p>
             Envoie un &agrave; huit headers d'authentification tels quels. APIs qui n'utilisent pas{" "}

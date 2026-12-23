@@ -12,6 +12,7 @@ export const AUTH_MODES = [
   { label: "Basic auth", value: "basic" },
   { label: "Scalingo API", value: "scalingo-exchange" },
   { label: "Scalingo Database API", value: "scalingo-addon" },
+  { label: "Scalingo Terraform", value: "terraform-scalingo" },
   { label: "Headers multiples", value: "header:" },
 ];
 
