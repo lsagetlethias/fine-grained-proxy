@@ -132,10 +132,7 @@ export async function issueJwt(clientKey: string, config: BlobConfig): Promise<s
 // Le routage et la resolution d'app lisent le chemin brut. Une forme que l'amont lirait
 // autrement est refusee, comme toute variante de l'echange : relayee, elle rendrait un vrai
 // token Scalingo a l'appelant (ADR-0013 D1 et D4).
-// Tout `%` est refuse d'emblee : un seul echappement invalide (`%FF`) fait abandonner le
-// decodage du chemin entier, qui ressortirait identique a sa forme brute.
 export function isPathAccepted(path: string): boolean {
-  if (path.includes("%")) return false;
   const canonical = canonicalizePath(path);
   return canonical === path && !canonical.toLowerCase().startsWith(EXCHANGE_PATH);
 }
