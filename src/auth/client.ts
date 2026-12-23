@@ -11,9 +11,12 @@ export interface ScalingoAddon {
   plan: string;
 }
 
+function stripTrailingSlashes(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
 export function resolveScalingoApiUrl(apiUrl?: string): string {
-  const resolved = apiUrl || readEnv("SCALINGO_API_URL") || DEFAULT_API_URL;
-  return resolved.replace(/\/+$/, "");
+  return stripTrailingSlashes(apiUrl || readEnv("SCALINGO_API_URL") || DEFAULT_API_URL);
 }
 
 // Ce mode presente un bearer de compte a l'hote designe : l'agnosticisme est une
@@ -27,15 +30,18 @@ export function isScalingoHost(rawUrl: string): boolean {
 // Les valeurs d'origine operateur ne viennent pas d'un appelant : elles echappent a la
 // contrainte d'hote, ce qui permet aussi aux tests de pointer un mock local.
 export function isOperatorScalingoUrl(rawUrl: string): boolean {
-  return (
-    rawUrl === (readEnv("SCALINGO_API_URL") ?? "") ||
-    rawUrl === (readEnv("SCALINGO_AUTH_URL") ?? "")
+  const url = stripTrailingSlashes(rawUrl);
+  if (url === "") return false;
+  return [readEnv("SCALINGO_API_URL"), readEnv("SCALINGO_AUTH_URL")].some(
+    (operatorUrl) => stripTrailingSlashes(operatorUrl ?? "") === url,
   );
 }
 
 export function resolveScalingoAuthUrl(): string {
-  return (readEnv("SCALINGO_AUTH_URL") || DEFAULT_AUTH_URL).replace(/\/+$/, "");
+  return stripTrailingSlashes(readEnv("SCALINGO_AUTH_URL") || DEFAULT_AUTH_URL);
 }
+
+export class TokenExchangeError extends Error {}
 
 export async function exchangeToken(apiToken: string): Promise<string> {
   const credentials = btoa(`:${apiToken}`);
@@ -49,12 +55,19 @@ export async function exchangeToken(apiToken: string): Promise<string> {
   });
 
   if (!response.ok) {
-    throw new Error(`Token exchange failed: ${response.status} ${response.statusText}`);
+    throw new TokenExchangeError(
+      `Token exchange failed: ${response.status} ${response.statusText}`,
+    );
   }
 
-  const body = (await response.json()) as { token?: unknown } | null;
+  let body: { token?: unknown } | null;
+  try {
+    body = (await response.json()) as typeof body;
+  } catch {
+    throw new TokenExchangeError("Token exchange failed: unreadable response");
+  }
   if (typeof body?.token !== "string") {
-    throw new Error("Token exchange failed: unexpected response format");
+    throw new TokenExchangeError("Token exchange failed: unexpected response format");
   }
 
   return body.token as string;

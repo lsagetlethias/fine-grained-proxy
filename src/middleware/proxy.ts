@@ -6,7 +6,8 @@ import { obtainAddonToken, obtainBearerViaExchange } from "../auth/credentials.t
 import { isAuthSpec, isScalingoAddonSpec } from "../auth/spec.ts";
 import {
   clientKeyFromAuthorization,
-  forgetAppAfterWrite,
+  forgetAppsAfterWrite,
+  forgetRejectedBearer,
   isExchangeRequest,
   isPathAccepted,
   isScalingoTarget,
@@ -534,7 +535,12 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
 
   let upstream: Response;
   try {
-    upstream = await forwardRequest(c, parsedTarget.url, proxyPath, authHeaders);
+    try {
+      upstream = await forwardRequest(c, parsedTarget.url, proxyPath, authHeaders);
+    } finally {
+      // Meme sans reponse, l'amont a pu appliquer l'ecriture.
+      if (isTerraform) forgetAppsAfterWrite(c.req.method, proxyPath);
+    }
   } catch (err) {
     // Seules les issues connues du point de sortie donnent un 502 : tout le reste est une
     // panne locale, qui doit remonter a app.onError et s'y voir, pas se deguiser en API
@@ -557,7 +563,7 @@ async function handleProxy(c: Context, blobRaw: string, proxyPath: string): Prom
   const forwarded = handleUpstreamResponse(upstream);
   if (isTerraform) {
     rewriteLocation(forwarded, parsedTarget.url, proxyPath, blobRaw);
-    if (upstream.ok) forgetAppAfterWrite(c.req.method, scopePath);
+    forgetRejectedBearer(upstream.status, authHeaders.get("Authorization"));
   }
   return await finishWithCapture(
     c,

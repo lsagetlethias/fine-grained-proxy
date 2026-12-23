@@ -2,11 +2,17 @@ import { Buffer } from "node:buffer";
 
 import type { BlobConfig } from "../crypto/blob.ts";
 import { decodeBase64Url, encodeBase64Url } from "../crypto/base64url.ts";
+import { readBounded } from "../crypto/bounded.ts";
 import { canonicalizePath } from "../middleware/scopes.ts";
 import { buildUpstreamUrl, EgressFailure, egressFetch, parseTargetUrl } from "../net/egress.ts";
 import { publicUrl } from "../public-url.ts";
-import { appNameCache, cachedSingleflight, hashToken } from "./cache.ts";
-import { isOperatorScalingoUrl, isScalingoHost, resolveScalingoAuthUrl } from "./client.ts";
+import { appNameCache, bearerCache, cachedSingleflight, hashToken } from "./cache.ts";
+import {
+  isOperatorScalingoUrl,
+  isScalingoHost,
+  resolveScalingoAuthUrl,
+  TokenExchangeError,
+} from "./client.ts";
 import { obtainBearerViaExchange } from "./credentials.ts";
 
 export const TERRAFORM_SCALINGO_AUTH = "terraform-scalingo";
@@ -26,7 +32,12 @@ const AUTH_API_SEGMENTS = new Set([
 
 const APP_IDENTIFIER = /^[A-Za-z0-9_-]{1,64}$/;
 const APP_PATH = /^\/v1\/apps\/([^/]+)(\/.*)?$/;
-const NAME_CHANGING_SUBPATH = /^\/(rename\/?)?$/;
+const NAME_CHANGING_PATH = /^\/v1\/apps(\/[^/]+(\/rename)?)?\/?$/;
+const LOOKUP_TIMEOUT_MS = 10_000;
+const LOOPBACK_HOST = /^(127\.0\.0\.1|\[::1\]|(.+\.)?localhost)$/;
+
+// Aucun nom d'app n'est vide : la valeur ne peut pas se confondre avec un nom resolu.
+const APP_NOT_VISIBLE = "";
 
 export interface TerraformDenial {
   status: 403 | 502;
@@ -40,6 +51,12 @@ const SCOPE_DENIED: TerraformDenial = {
   status: 403,
   code: "scope_denied",
   message: "Insufficient permissions for this action",
+};
+
+const EXCHANGE_FAILED: TerraformDenial = {
+  status: 502,
+  code: "auth_exchange_failed",
+  message: "Unable to exchange Scalingo token",
 };
 
 const RESOLUTION_FAILED: TerraformDenial = {
@@ -123,8 +140,12 @@ export function isPathAccepted(path: string): boolean {
   return canonical === path && !canonical.toLowerCase().startsWith(EXCHANGE_PATH);
 }
 
+// Un chemin de base decalerait tous les controles de chemin : avec une target finissant par
+// `/v1`, l'echange s'atteindrait par `/tokens/exchange` (ADR-0013 D5).
 export function isScalingoTarget(target: string): boolean {
-  return isScalingoHost(target) || isOperatorScalingoUrl(target.replace(/\/+$/, ""));
+  const parsed = parseTargetUrl(target);
+  if ("error" in parsed || parsed.url.pathname !== "/") return false;
+  return isScalingoHost(target) || isOperatorScalingoUrl(target);
 }
 
 export function upstreamBaseFor(path: string, target: string): string {
@@ -134,21 +155,24 @@ export function upstreamBaseFor(path: string, target: string): string {
     : target;
 }
 
-class AppNotVisibleError extends Error {}
 class AppResolutionError extends Error {}
+class BearerRejectedError extends Error {}
 
 async function fetchAppName(bearer: string, target: URL, identifier: string): Promise<string> {
   const response = await egressFetch(buildUpstreamUrl(target, `/v1/apps/${identifier}`, ""), {
     headers: { Authorization: `Bearer ${bearer}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
   });
   if (!response.ok) {
     await response.body?.cancel();
-    if (response.status === 403 || response.status === 404) throw new AppNotVisibleError();
+    if (response.status === 403 || response.status === 404) return APP_NOT_VISIBLE;
+    if (response.status === 401) throw new BearerRejectedError();
     throw new AppResolutionError(`status ${response.status}`);
   }
   let body: { app?: { name?: unknown } } | null;
   try {
-    body = (await response.json()) as typeof body;
+    if (!response.body) throw new AppResolutionError("empty response");
+    body = JSON.parse(new TextDecoder().decode(await readBounded(response.body))) as typeof body;
   } catch {
     throw new AppResolutionError("unreadable response");
   }
@@ -157,6 +181,27 @@ async function fetchAppName(bearer: string, target: URL, identifier: string): Pr
     throw new AppResolutionError("unexpected response format");
   }
   return name;
+}
+
+async function obtainBearer(token: string): Promise<string> {
+  try {
+    return await obtainBearerViaExchange(token);
+  } catch (err) {
+    if (err instanceof EgressFailure) throw new TokenExchangeError("token exchange unreachable");
+    throw err;
+  }
+}
+
+// Un bearer revoque avant sa fin de vie resterait sinon en cache jusqu'a 55 minutes.
+async function lookupAppName(token: string, target: URL, identifier: string): Promise<string> {
+  const bearer = await obtainBearer(token);
+  try {
+    return await fetchAppName(bearer, target, identifier);
+  } catch (err) {
+    if (!(err instanceof BearerRejectedError)) throw err;
+    bearerCache.deleteValue(bearer);
+  }
+  return await fetchAppName(await obtainBearer(token), target, identifier);
 }
 
 // Rend le chemin a presenter aux scopes, ou l'app est designee par son nom. Tout identifiant
@@ -175,42 +220,49 @@ export async function resolveScopePath(
   if ("error" in target) return { denial: RESOLUTION_FAILED };
 
   const token = config.token ?? "";
-  let bearer: string;
-  try {
-    bearer = await obtainBearerViaExchange(token);
-  } catch {
-    return {
-      denial: {
-        status: 502,
-        code: "auth_exchange_failed",
-        message: "Unable to exchange Scalingo token",
-      },
-    };
-  }
-
   const cacheKey = await hashToken(token, target.url.href, identifier);
   try {
     const name = await cachedSingleflight(appNameCache, cacheKey, () =>
-      fetchAppName(bearer, target.url, identifier),
+      lookupAppName(token, target.url, identifier),
     );
-    return { path: `/v1/apps/${name}${rest}` };
+    return name === APP_NOT_VISIBLE
+      ? { denial: SCOPE_DENIED }
+      : { path: `/v1/apps/${name}${rest}` };
   } catch (err) {
-    if (err instanceof AppNotVisibleError) return { denial: SCOPE_DENIED };
-    if (err instanceof AppResolutionError || err instanceof EgressFailure) {
+    if (err instanceof TokenExchangeError) return { denial: EXCHANGE_FAILED };
+    if (
+      err instanceof AppResolutionError ||
+      err instanceof BearerRejectedError ||
+      err instanceof EgressFailure
+    ) {
       return { denial: RESOLUTION_FAILED };
     }
     throw err;
   }
 }
 
-export function forgetAppAfterWrite(method: string, scopePath: string): void {
+// Le cache entier est vide, recherches en vol comprises : un nom cree ou libere peut etre
+// memorise comme introuvable, ou etre en cours de resolution, sous n'importe quelle cle.
+export function forgetAppsAfterWrite(method: string, path: string): void {
   if (["GET", "HEAD"].includes(method.toUpperCase())) return;
-  const match = APP_PATH.exec(scopePath);
-  if (match && NAME_CHANGING_SUBPATH.test(match[2] ?? "/")) appNameCache.deleteValue(match[1]);
+  if (NAME_CHANGING_PATH.test(path)) appNameCache.reset();
+}
+
+export function forgetRejectedBearer(status: number, authorization: string | null): void {
+  if (status === 401 && authorization) bearerCache.deleteValue(authorization.slice(7));
+}
+
+function publicBase(): string | undefined {
+  const raw = publicUrl();
+  if (raw === undefined) return undefined;
+  const url = new URL(raw);
+  if (url.protocol !== "https:" && !LOOPBACK_HOST.test(url.hostname)) return undefined;
+  return url.origin + url.pathname.replace(/\/+$/, "");
 }
 
 // Le provider suit une Location absolue en y joignant son Bearer, qui contient la cle FGP.
-// Elle ne doit donc jamais designer un autre hote que FGP (ADR-0013 D7).
+// Elle ne doit donc jamais designer un autre hote que FGP, ni faire partir ce Bearer en
+// clair sur le reseau (ADR-0013 D7).
 export function rewriteLocation(
   response: Response,
   upstreamBase: URL,
@@ -221,7 +273,7 @@ export function rewriteLocation(
   if (location === null) return;
   response.headers.delete("Location");
 
-  const base = publicUrl();
+  const base = publicBase();
   const requested = buildUpstreamUrl(upstreamBase, proxyPath, "");
   if (base === undefined || !URL.canParse(location, requested)) return;
 
@@ -234,8 +286,5 @@ export function rewriteLocation(
     return;
   }
   const path = destination.pathname.slice(upstreamPrefix.length);
-  response.headers.set(
-    "Location",
-    `${base.replace(/\/+$/, "")}/${blobRaw}${path}${destination.search}`,
-  );
+  response.headers.set("Location", `${base}/${blobRaw}${path}${destination.search}`);
 }

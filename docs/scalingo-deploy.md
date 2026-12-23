@@ -55,7 +55,7 @@ Les douze variables lues par le serveur, leur caractere requis et ce qui s'appli
 | `SCALINGO_AUTH_URL` | non | `https://auth.scalingo.com` |
 | `FGP_EGRESS_ALLOW_PRIVATE` | non | classification des destinations **active**. C'est le defaut sur, voir l'avertissement ci-dessous |
 | `FGP_TRUSTED_PROXY_HOPS` | non | `0` : l'IP des logs est celle du pair, et une requete qui porte `X-Forwarded-For` ou `X-Real-IP` n'a pas d'IP etablie : **refusee** sur un blob filtre par IP, sans IP dans le journal. Plage 0 a 16 |
-| `FGP_PUBLIC_URL` | non | aucune balise `canonical` ni `og:url` sur les pages HTML, et en mode `terraform-scalingo` Terraform n'attend pas la fin des operations longues. Une valeur qui n'est pas une URL http(s) vaut absence |
+| `FGP_PUBLIC_URL` | non | aucune balise `canonical` ni `og:url` sur les pages HTML, et en mode `terraform-scalingo` Terraform n'attend pas la fin des operations longues. Ce mode exige `https`, sauf sur un hote local. Une valeur qui n'est pas une URL http(s) vaut absence |
 | `FGP_LOGS_ENABLED` | non | feature `/logs` **desactivee** : `/logs` et `/logs/stream` repondent 404, aucune capture n'a lieu. `/logs/health` repond toujours |
 | `FGP_LOGS_BUFFER_NETWORK` | non | `50` entries network par blob (plage 1 a 1000) |
 | `FGP_LOGS_BUFFER_DETAILED` | non | `10` entries detailed par blob (plage 1 a 200) |

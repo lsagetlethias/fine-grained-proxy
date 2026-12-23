@@ -740,7 +740,7 @@ Pour les modes `scalingo-exchange`, `scalingo-addon` et `terraform-scalingo`, l'
 - TTL du cache : 55 minutes (le bearer Scalingo expire à 1h, marge de 5 minutes)
 - **Concurrence (singleflight)** : si plusieurs requêtes arrivent en parallèle avec le même token et que le bearer a expiré, un seul exchange est exécuté. Les autres requêtes attendent le résultat via une `Promise` partagée. Si l'exchange échoue, toutes les requêtes en attente reçoivent l'erreur.
 
-Le mode `terraform-scalingo` garde les noms d'app en mémoire 30 secondes, dans la limite de 1000 entrées, avec la même stratégie singleflight. Une modification, un renommage ou une suppression réussis par la même instance retirent l'entrée. Les refus ne sont pas gardés.
+Le mode `terraform-scalingo` garde les noms d'app en mémoire 30 secondes, dans la limite de 1000 entrées, avec la même stratégie singleflight. Une app introuvable ou interdite est gardée aussi. Une création, une modification, un renommage ou une suppression passés par la même instance vident ce cache. Un 401 de Scalingo retire le bearer du premier cache.
 
 Le mode `scalingo-addon` ajoute un **second cache**, indépendant du premier, pour les tokens d'addon :
 
@@ -926,17 +926,17 @@ provider "scalingo" {
 
 **Routage.** `/v1/regions`, `scm_integrations`, `keys`, `users`, `tokens` et `organizations` vont vers `SCALINGO_AUTH_URL`. Le reste va vers la target. Un chemin non canonique est refusé en 403 `scope_denied`.
 
-**Target.** Elle doit être un hôte Scalingo ou celui de `SCALINGO_API_URL`. Sinon : 400 `invalid_target` à la génération, 403 `target_forbidden` au proxy.
+**Target.** Elle doit être un hôte Scalingo ou celui de `SCALINGO_API_URL`, sans chemin de base. Sinon : 400 `invalid_target` à la génération, 403 `target_forbidden` au proxy.
 
-**Nom de l'app.** Pour `/v1/apps/{x}` et ses sous-chemins, FGP lit le nom de l'app chez Scalingo, puis vérifie les scopes sur `/v1/apps/{nom}/...`. La requête émise garde le chemin d'origine.
+**Nom de l'app.** Pour `/v1/apps/{x}` et ses sous-chemins, FGP lit le nom de l'app chez Scalingo, puis vérifie les scopes sur `/v1/apps/{nom}/...`. La requête émise garde le chemin d'origine. La lecture dure 10 secondes au plus et sa réponse est limitée à 128 Ko.
 
 | Résultat de la lecture | Réponse |
 |------------------------|---------|
 | App introuvable, interdite ou hors scope | 403 `scope_denied`, corps identique dans les trois cas |
-| Échange du token de compte refusé | 502 `auth_exchange_failed` |
+| Échange du token de compte refusé ou injoignable | 502 `auth_exchange_failed` |
 | Autre échec | 502 `app_resolution_failed` |
 
-**`Location`.** Si `FGP_PUBLIC_URL` est définie et que l'URL vise l'amont, elle est réécrite vers `<FGP_PUBLIC_URL>/<blob>/...`. Sinon l'en-tête est retiré, et le provider n'attend pas la fin de l'opération. C'est une dérogation à la transparence de l'ADR-0006, limitée à ce mode.
+**`Location`.** Si `FGP_PUBLIC_URL` est définie et que l'URL vise l'amont, elle est réécrite vers `<FGP_PUBLIC_URL>/<blob>/...`. Sinon l'en-tête est retiré, et le provider n'attend pas la fin de l'opération. Une `FGP_PUBLIC_URL` en `http` vaut absence ici, sauf sur un hôte local. C'est une dérogation à la transparence de l'ADR-0006, limitée à ce mode.
 
 **À savoir pour écrire les scopes** :
 

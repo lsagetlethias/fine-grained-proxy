@@ -16,7 +16,13 @@ const APP_ID = "6123456789abcdef01234567";
 const FOREIGN_ID = "7123456789abcdef01234567";
 
 const originalFetch = globalThis.fetch;
-const ENV = ["FGP_SALT", "FGP_EGRESS_ALLOW_PRIVATE", "FGP_PUBLIC_URL", "SCALINGO_AUTH_URL"];
+const ENV = [
+  "FGP_SALT",
+  "FGP_EGRESS_ALLOW_PRIVATE",
+  "FGP_PUBLIC_URL",
+  "SCALINGO_API_URL",
+  "SCALINGO_AUTH_URL",
+];
 
 interface Call {
   method: string;
@@ -28,6 +34,8 @@ let calls: Call[] = [];
 let names: Map<string, string>;
 let lookupStatus = 200;
 let location: string | null = null;
+let bearer = "vrai-bearer";
+let rejectedBearer: string | null = null;
 
 beforeEach(() => {
   _resetStoreForTests();
@@ -37,6 +45,8 @@ beforeEach(() => {
   calls = [];
   lookupStatus = 200;
   location = null;
+  bearer = "vrai-bearer";
+  rejectedBearer = null;
   names = new Map([
     [APP_ID, "mon-app"],
     [FOREIGN_ID, "autre-app"],
@@ -47,7 +57,13 @@ beforeEach(() => {
     calls.push({ method, url, headers: new Headers(init?.headers) });
 
     if (url === `${AUTH}/v1/tokens/exchange`) {
-      return Promise.resolve(Response.json({ token: "vrai-bearer" }));
+      return Promise.resolve(Response.json({ token: bearer }));
+    }
+    if (
+      rejectedBearer &&
+      calls.at(-1)?.headers.get("Authorization") === `Bearer ${rejectedBearer}`
+    ) {
+      return Promise.resolve(new Response("", { status: 401 }));
     }
     const lookup = /\/v1\/apps\/([^/?]+)$/.exec(url);
     if (lookup && method === "GET") {
@@ -355,4 +371,179 @@ test("terraform: /api/test-proxy rend le meme verdict que le proxy", async () =>
   lookupStatus = 500;
   _resetStoreForTests();
   assertEquals((await verdict("GET", `/v1/apps/${APP_ID}`)).reason, "app_resolution_failed");
+});
+
+test("terraform: une target avec un chemin de base est refusee partout", async () => {
+  for (const target of [`${AUTH}/v1`, `${TARGET}/v1`]) {
+    const blob = await makeBlob({ target, scopes: ["*:*"] });
+    for (const [path, method] of [
+      ["/tokens/exchange", "POST"],
+      [`/apps/${FOREIGN_ID}`, "GET"],
+    ]) {
+      const res = await send(blob, path, method);
+      assertEquals([res.status, await errorOf(res)], [403, "target_forbidden"]);
+    }
+
+    const generated = await app.request("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: "tk-us-reel",
+        target,
+        auth: "terraform-scalingo",
+        scopes: ["*:*"],
+        ttl: 3600,
+      }),
+    });
+    assertEquals(generated.status, 400);
+    assertEquals(((await generated.json()) as { error: string }).error, "invalid_target");
+  }
+  assertEquals(calls.length, 0);
+});
+
+test("terraform: SCALINGO_API_URL avec un slash final designe la meme target", async () => {
+  process.env.SCALINGO_API_URL = "https://scalingo.example.org/";
+  for (const target of ["https://scalingo.example.org", "https://scalingo.example.org/"]) {
+    const res = await send(await makeBlob({ target }), "/v1/apps/mon-app/variables");
+    assertEquals(res.headers.get("X-FGP-Source"), "upstream");
+  }
+});
+
+test("terraform: Location reste valide et ne part jamais en clair", async () => {
+  const blob = await makeBlob();
+  location = `${TARGET}/v1/apps/mon-app/operations/1?x=1`;
+  const cases: [string, string | null][] = [
+    ["http://fgp.example.org", null],
+    ["http://localhost.example.org", null],
+    ["http://127.0.0.1:8000", "http://127.0.0.1:8000"],
+    ["http://localhost:8000/", "http://localhost:8000"],
+    ["https://fgp.example.org/?a=1#b", "https://fgp.example.org"],
+    ["https://example.org/fgp/", "https://example.org/fgp"],
+  ];
+  for (const [publicUrl, base] of cases) {
+    process.env.FGP_PUBLIC_URL = publicUrl;
+    const res = await send(blob, "/v1/apps/mon-app/scale", "POST");
+    assertEquals(
+      res.headers.get("Location"),
+      base && `${base}/${blob}/v1/apps/mon-app/operations/1?x=1`,
+      publicUrl,
+    );
+  }
+});
+
+function holdFirstLookup(): { started: Promise<void>; release: () => void } {
+  const inner = globalThis.fetch;
+  const gate = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  let held = false;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const response = await inner(input, init);
+    if (!held && String(input).endsWith(`/v1/apps/${APP_ID}`)) {
+      held = true;
+      started.resolve();
+      await gate.promise;
+    }
+    return response;
+  }) as typeof globalThis.fetch;
+  return { started: started.promise, release: () => gate.resolve() };
+}
+
+test("terraform: une recherche partie avant un renommage ne remet pas l'ancien nom en cache", async () => {
+  const blob = await makeBlob();
+  const lookup = holdFirstLookup();
+  const slow = send(blob, `/v1/apps/${APP_ID}/variables`);
+  await lookup.started;
+
+  assertEquals((await send(blob, "/v1/apps/mon-app/rename", "POST")).status, 202);
+  names.set(APP_ID, "renommee");
+  lookup.release();
+  await slow;
+
+  const res = await send(blob, `/v1/apps/${APP_ID}/variables`);
+  assertEquals([res.status, await errorOf(res)], [403, "scope_denied"]);
+});
+
+test("terraform: un bearer revoque est renouvele pendant la resolution", async () => {
+  const blob = await makeBlob();
+  await send(blob, "/v1/regions");
+  rejectedBearer = "vrai-bearer";
+  bearer = "nouveau-bearer";
+
+  const res = await send(blob, `/v1/apps/${APP_ID}/variables`);
+  assertEquals([res.status, res.headers.get("X-FGP-Source")], [202, "upstream"]);
+  assertEquals(calls.at(-1)?.headers.get("Authorization"), "Bearer nouveau-bearer");
+});
+
+test("terraform: un 401 relaye renouvelle le bearer sans rejouer la requete", async () => {
+  const blob = await makeBlob();
+  await send(blob, "/v1/apps/mon-app/variables");
+  rejectedBearer = "vrai-bearer";
+  bearer = "nouveau-bearer";
+  calls = [];
+
+  const refused = await send(blob, "/v1/apps/mon-app/variables", "POST");
+  assertEquals([refused.status, refused.headers.get("X-FGP-Source")], [401, "upstream"]);
+  assertEquals(calls.filter((c) => c.method === "POST").length, 1);
+  assertEquals((await send(blob, "/v1/apps/mon-app/variables", "POST")).status, 202);
+});
+
+test("terraform: un bearer toujours refuse sort en 502 apres un seul renouvellement", async () => {
+  rejectedBearer = "vrai-bearer";
+  const res = await send(await makeBlob(), `/v1/apps/${APP_ID}`);
+  assertEquals([res.status, await errorOf(res)], [502, "app_resolution_failed"]);
+  assertEquals(forwarded().length, 2);
+});
+
+test("terraform: la resolution porte un delai et borne la reponse lue", async () => {
+  const inner = globalThis.fetch;
+  const signals: (AbortSignal | null | undefined)[] = [];
+  let body = "";
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input).endsWith(`/v1/apps/${APP_ID}`)) return inner(input, init);
+    signals.push(init?.signal);
+    return Promise.resolve(new Response(body));
+  }) as typeof globalThis.fetch;
+
+  const blob = await makeBlob();
+  const padding = "x".repeat(200 * 1024);
+  for (body of [JSON.stringify({ app: { name: "mon-app" }, padding }), "pas du JSON", ""]) {
+    const res = await send(blob, `/v1/apps/${APP_ID}`);
+    assertEquals([res.status, await errorOf(res)], [502, "app_resolution_failed"]);
+  }
+  assertEquals(
+    signals.every((signal) => signal instanceof AbortSignal),
+    true,
+  );
+});
+
+test("terraform: app inconnue ou hors scope, une seule recherche chacune", async () => {
+  const blob = await makeBlob();
+  for (const id of ["inconnue", FOREIGN_ID]) {
+    calls = [];
+    for (let i = 0; i < 3; i++) assertEquals((await send(blob, `/v1/apps/${id}`)).status, 403);
+    assertEquals(forwarded().length, 1, id);
+  }
+});
+
+test("terraform: une app creee est visible aussitot apres un refus en cache", async () => {
+  const blob = await makeBlob({ scopes: ["*:/v1/apps", "*:/v1/apps/nouvelle"] });
+  assertEquals((await send(blob, "/v1/apps/nouvelle")).status, 403);
+  names.set("9123456789abcdef01234567", "nouvelle");
+  assertEquals((await send(blob, "/v1/apps", "POST")).status, 202);
+  assertEquals((await send(blob, "/v1/apps/nouvelle")).status, 200);
+});
+
+test("terraform: une panne de l'echange sort en 502 auth_exchange_failed", async () => {
+  const inner = globalThis.fetch;
+  for (const failure of [
+    () => Promise.reject(networkFailure()),
+    () => Promise.resolve(new Response("", { status: 401 })),
+  ]) {
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) =>
+      String(input).endsWith("/v1/tokens/exchange")
+        ? failure()
+        : inner(input, init)) as typeof globalThis.fetch;
+    const res = await send(await makeBlob(), `/v1/apps/${APP_ID}`);
+    assertEquals([res.status, await errorOf(res)], [502, "auth_exchange_failed"]);
+  }
 });

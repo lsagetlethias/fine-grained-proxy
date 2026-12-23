@@ -191,7 +191,7 @@ provider "scalingo" {
 - Le JWT rendu au provider contient la cle FGP. Il est aussi sensible qu'elle.
 - L'API database n'est pas couverte.
 
-Definir `FGP_PUBLIC_URL` sur l'instance pour que le provider attende la fin des operations longues. Voir [ADR 0013](docs/adr/0013-mode-terraform-scalingo.md).
+Definir `FGP_PUBLIC_URL` en `https` sur l'instance pour que le provider attende la fin des operations longues. Voir [ADR 0013](docs/adr/0013-mode-terraform-scalingo.md).
 
 ### Politique de sortie
 

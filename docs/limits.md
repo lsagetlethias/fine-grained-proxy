@@ -129,6 +129,7 @@ Un AND sur zero conditions est trivialement vrai (vacuous truth). Ca revient a u
 | Longueur `app` et `addonId` | 64 chars max | validation AuthSpec dans `blob.ts` |
 | Nom ou ID d'app dans `/v1/apps/{x}` | 64 chars max, `[A-Za-z0-9_-]` | mode `terraform-scalingo`, ADR-0013 |
 | Cache des noms d'app | 30 secondes, 1000 entrées | mode `terraform-scalingo`, ADR-0013 |
+| Recherche du nom d'app | 10 secondes, réponse de 128 Ko max | mode `terraform-scalingo`, ADR-0013 |
 | Longueur clé client fournie | 24 à 256 chars | `POST /api/generate` |
 | Valeur testée par une regex | 128 chars max | matching, ADR-0010 |
 | Valeurs `regex` par blob | 4 max | validation blob, ADR-0010 |

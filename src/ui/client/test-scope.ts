@@ -1,10 +1,10 @@
 import { assertElement } from "./elements.ts";
 import { buildScopes } from "./build-scopes.ts";
-import { buildAuthPayload } from "./auth-mode.ts";
+import { buildAuthPayload, currentAuthMode } from "./auth-mode.ts";
+import { localVerdict } from "./local-verdict.ts";
 import type { AuthModeDeps } from "./auth-mode.ts";
 import {
   type AccessVerdict,
-  checkRequestAccess,
   type QueryDenial,
   type Scope,
   splitPathAndQuery,
@@ -251,11 +251,19 @@ export function setupTestScope(
     // l'interface d'affirmer un refus la ou la production repond 200 (ADR-0009 §4). Le
     // verdict global se lit sur le jeu complet, exactement comme le proxy le calcule ; les
     // lignes par scope, elles, demandent un verdict par scope pour porter leur diagnostic.
-    const global = checkRequestAccess(scopes as Scope[], method.toUpperCase(), path, body);
+    const mode = currentAuthMode();
+    const global = localVerdict(mode, scopes as Scope[], method, path, body);
+    if (global === null) {
+      btnTest.disabled = false;
+      verdictSpan.textContent = "Ce mode se vérifie sur le proxy : cliquez sur Tester.";
+      verdictSpan.className = "text-sm text-gray-600 dark:text-gray-400";
+      return;
+    }
 
     for (let i = 0; i < scopes.length; i++) {
       const scope = scopes[i] as Scope;
-      const verdict = checkRequestAccess([scope], method.toUpperCase(), path, body);
+      const verdict = localVerdict(mode, [scope], method, path, body);
+      if (verdict === null) continue;
       resultsContainer.appendChild(createResultRow(verdict.allowed, scopeLabel(scopes[i])));
       if (!verdict.allowed && verdict.denial?.axis === "query" && verdict.denial.query) {
         resultsContainer.appendChild(createDetailRow(verdict.denial.query));
@@ -283,6 +291,11 @@ export function setupTestScope(
   pathInput.addEventListener("input", debouncedHighlight);
   scopesTextarea.addEventListener("input", debouncedHighlight);
   bodyTextarea.addEventListener("input", debouncedHighlight);
+  document.getElementById("auth")?.addEventListener("change", debouncedHighlight);
+  // Les presets changent le mode et les scopes par affectation, sans emettre d'evenement.
+  for (const id of ["btn-preset-scalingo", "btn-preset-scalingo-db", "btn-preset-clear"]) {
+    document.getElementById(id)?.addEventListener("click", debouncedHighlight);
+  }
 
   btnTest.addEventListener("click", async () => {
     const built = buildScopes(scopesTextarea.value, filtersData);

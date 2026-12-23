@@ -5309,6 +5309,54 @@ Reference : `docs/specs.md` §11.1.6, ADR-0013. Tests : `tests/testi/terraform-s
 **When** on appelle `POST /api/test-proxy`
 **Then** le verdict est celui du proxy pour la meme requete
 
+### AC-69.15 Target avec un chemin de base
+
+**Given** une target Scalingo finissant par `/v1`
+**When** on appelle le proxy, puis `POST /api/generate`
+**Then** la reponse est `403 target_forbidden` sans appel amont, et `400 invalid_target` a la generation
+
+### AC-69.16 `Location` et `FGP_PUBLIC_URL`
+
+**Given** une `Location` qui vise l'amont
+**When** `FGP_PUBLIC_URL` est en `http` hors hote local
+**Then** l'en-tete est retire. En `https`, la query et le fragment de la variable ne sont pas repris
+
+### AC-69.17 Recherche en cours pendant un renommage
+
+**Given** une recherche de nom partie avant un renommage hors scope
+**When** elle se termine apres lui
+**Then** l'appel suivant par ID est refuse en `403 scope_denied`
+
+### AC-69.18 Verdict local de l'interface
+
+**Given** le mode `terraform-scalingo` dans la page de configuration
+**When** l'utilisateur saisit un chemin dans le testeur de scopes
+**Then** aucun verdict local n'est affiche, et le bouton Tester reste actif. Test : `tests/testu/ui/local-verdict.test.ts`
+
+### AC-69.19 Bearer revoque
+
+**Given** un bearer en cache que Scalingo refuse en 401
+**When** le client appelle une app
+**Then** la recherche du nom est rejouee une fois avec un nouveau bearer. Un 401 sur la requete relayee est rendu tel quel, sans rejeu, et l'appel suivant emploie un nouveau bearer
+
+### AC-69.20 `SCALINGO_API_URL` avec un slash final
+
+**Given** `SCALINGO_API_URL` finissant par `/`
+**When** la target designe la meme URL, avec ou sans slash
+**Then** elle est acceptee
+
+### AC-69.21 Recherche bornee
+
+**Given** une reponse de recherche de plus de 128 Ko, vide ou illisible, ou sans reponse apres 10 secondes
+**When** le client appelle `/v1/apps/{id}`
+**Then** la reponse est `502 app_resolution_failed`
+
+### AC-69.22 Memes appels pour tous les refus
+
+**Given** une app inconnue et une app hors scope
+**When** le client appelle chacune trois fois de suite
+**Then** une seule recherche part pour chacune. Une creation d'app passee par FGP remet la recherche a zero
+
 ## Assumptions : proprietes cryptographiques non directement testables
 
 Les enonces suivants decrivent des proprietes valides **par construction cryptographique** et non par un test d'integration direct. Ils sont maintenus ici pour documenter l'intention de securite, sans polluer la matrice de couverture AC.

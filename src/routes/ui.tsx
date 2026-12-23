@@ -18,6 +18,7 @@ import {
   resolveScalingoApiUrl,
 } from "../auth/client.ts";
 import {
+  forgetAppsAfterWrite,
   isExchangeRequest,
   isPathAccepted,
   isScalingoTarget,
@@ -1362,7 +1363,11 @@ uiRoutes.openapi(testProxyRoute, async (c) => {
 
   let res: Response;
   try {
-    res = await egressFetch(targetUrl, init);
+    try {
+      res = await egressFetch(targetUrl, init);
+    } finally {
+      if (isTerraform) forgetAppsAfterWrite(upperMethod, rawPath);
+    }
   } catch (err) {
     if (err instanceof EgressError) {
       return c.json({ allowed: true, reason: "target_forbidden" }, 200);
