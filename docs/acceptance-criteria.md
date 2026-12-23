@@ -2928,7 +2928,7 @@ C'est le critere qui interdit les deux voies naturelles ecartees par l'ADR : ref
 
 **Given** une requete dont le chemin contient `%00` ou un caractere de controle une fois decode
 **When** la requete est traitee
-**Then** la reponse est `400 invalid_request` avec `X-FGP-Source: proxy`. Aucune API ne route la-dessus, et c'est un vecteur de troncature classique
+**Then** la reponse est `403 scope_denied` avec `X-FGP-Source: proxy`. Aucune API ne route la-dessus, et c'est un vecteur de troncature classique
 
 ### AC-44.7 NON-REGRESSION : un chemin sans encodage donne le meme verdict qu'avant
 

@@ -2398,7 +2398,7 @@ Conséquences observables :
 - L'attaque tombe : brut `/v1/public/..%2f..%2fadmin`, canonique `/admin`, le scope `GET:/v1/public/*` ne couvre pas la seconde forme, donc 403 `scope_denied`.
 - Le cas légitime passe : brut `/api/v4/projects/groupe%2Fprojet`, canonique `/api/v4/projects/groupe/projet`, le scope `GET:/api/v4/projects/*` couvre les deux.
 - **Certains scopes en correspondance exacte deviennent plus stricts.** Un scope `GET:/projects/groupe%2Fprojet` ne suffit plus seul, la forme décodée doit être couverte aussi. C'est le coût ergonomique assumé de la décision.
-- Un chemin contenant un octet NUL ou un caractère de contrôle après décodage est rejeté en 400 `invalid_request`.
+- Un chemin contenant un octet NUL ou un caractère de contrôle après décodage est refusé en 403 `scope_denied`.
 - **Un chemin dont la forme canonique ne peut pas être établie est refusé**, en 403 `scope_denied`, quel que soit le scope, `*:*` compris. Cela couvre un `%` seul, `%zz`, `%FF`, `%u002f`, et les mêmes échappements révélés par un second décodage (`%25FF`). Un chemin encodé plus de trois fois est refusé de la même façon.
 - **Un `%` littéral encodé `%25` reste autorisé.** `/remises/100%25` a pour forme canonique `/remises/100%`. Après le premier tour, un `%` qui n'ouvre pas d'échappement est une donnée, et le décodage continue sur le reste du chemin : `100%25/..%252F..%252Fautre` est refusé.
 - **Coûts assumés du refus.** Un chemin encodé dans un autre jeu que l'UTF-8 (`caf%E9`) ne passe plus. Un `%25` suivi de deux chiffres hexadécimaux qui forment un octet UTF-8 invalide (`50%25de`) ne passe pas non plus, il est indiscernable d'un double encodage.
