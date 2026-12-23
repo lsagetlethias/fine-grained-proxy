@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.2.1...v1.3.0) (2026-12-23)
+
+
+### Features
+
+* **auth:** mode terraform-scalingo pour le provider Terraform Scalingo ([#74](https://github.com/lsagetlethias/fine-grained-proxy/issues/74)) ([5d42da8](https://github.com/lsagetlethias/fine-grained-proxy/commit/5d42da8524db83fe603827405f2226092a120ead))
+* **ui:** deux boutons ajoutent les IP de sortie Scalingo au filtre IP ([#71](https://github.com/lsagetlethias/fine-grained-proxy/issues/71)) ([da0e84b](https://github.com/lsagetlethias/fine-grained-proxy/commit/da0e84b9a90453f2a69b3cd4eb70f4a6315246cc))
+
 ## [1.2.1](https://github.com/lsagetlethias/fine-grained-proxy/compare/v1.2.0...v1.2.1) (2026-12-23)
 
 
