@@ -115,6 +115,52 @@ test("AC-44.9 ter: ni la casse de l'encodage ni les formes non canoniques ne bou
   }
 });
 
+test("AC-44.14: un chemin indecodable est refuse dans les deux modes, rien ne part en amont", async () => {
+  setup();
+  try {
+    const blob = await makeBlob(TARGET, ["GET:/v1/apps/ok/*"]);
+    for (const path of [
+      "/v1/apps/ok/%FF/..%2F..%2Fautre",
+      "/v1/apps/ok/%zz/..%2F..%2Fautre",
+      "/v1/apps/ok/%25FF/..%252F..%252Fautre",
+      "/v1/apps/ok/..%2525252Fautre",
+    ]) {
+      const reponses = [
+        await urlModeApp().request(`/${blob}${path}`, { headers: { "X-FGP-Key": CLIENT_KEY } }),
+        await headerModeApp().request(path, {
+          headers: { "X-FGP-Key": CLIENT_KEY, "X-FGP-Blob": blob },
+        }),
+      ];
+      for (const res of reponses) {
+        const body = (await res.json()) as { error: string };
+        assertEquals(res.status, 403, path);
+        assertEquals(body.error, "scope_denied", path);
+        assertEquals(res.headers.get("X-FGP-Source"), "proxy", path);
+        assertEquals(emitted, null, path);
+      }
+    }
+  } finally {
+    teardown();
+  }
+});
+
+test("AC-44.16: un % litteral encode %25 est emis tel que presente", async () => {
+  setup();
+  try {
+    const path = "/v1/apps/ok/100%25";
+    const blob = await makeBlob(TARGET, ["GET:/v1/apps/ok/*"]);
+    const res = await urlModeApp().request(`/${blob}${path}`, {
+      headers: { "X-FGP-Key": CLIENT_KEY },
+    });
+    await res.body?.cancel();
+
+    assertEquals(res.status, 200);
+    assertEquals(emitted, `${TARGET}${path}`);
+  } finally {
+    teardown();
+  }
+});
+
 test("AC-44.9 quater: la cible recoit le chemin octet pour octet", async () => {
   _resetStoreForTests();
   process.env.FGP_SALT = SERVER_SALT;

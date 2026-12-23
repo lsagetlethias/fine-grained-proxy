@@ -515,6 +515,18 @@ Une vingtaine de commits sur la journée, de deux natures qui ne se mélangent p
 - **Décisions** :
   - La version vient de `package.json`, intégrée au bundle par esbuild. Une lecture à l'exécution échouerait en production, où seul `static/` est lisible
 
+## 2026-12-23 : contournement de scope par un échappement invalide
+
+- **Changements** :
+  - `canonicalizePath` rend `null` quand la forme canonique ne peut pas être établie, et `checkRequestAccess` refuse alors sur l'axe `invalid_path`. Avant, un échappement invalide arrêtait le décodage : la forme canonique restait identique à la brute et le second contrôle de l'ADR-0009 ne contrôlait plus rien
+  - Un chemin encore encodé après trois tours est refusé. Avant, le contrôle portait sur une forme à moitié décodée
+  - AC-44.14 à AC-44.16, testés en unitaire, dans le proxy sur les deux modes de livraison, et dans la parité entre le testeur de scopes et le proxy
+- **Décisions** :
+  - **`100%25` reste autorisé.** Après le premier tour, un `%` qui n'ouvre pas d'échappement est une donnée. Refuser tout `%` décodé aurait cassé des identifiants légitimes
+  - **`%25FF`, `50%25de` et `%uXXXX` sont refusés.** Les deux premiers sont indiscernables d'un double encodage. Le troisième est décodé par certains serveurs
+  - **Les chemins hors UTF-8 (`caf%E9`) sont refusés même avec `*:*`.** Leur forme canonique ne peut pas être établie
+- **Non mesuré** : l'effet réel dépend de la façon dont l'API cible décode ses chemins
+
 ## 2026-12-23 : presets d'IP Scalingo
 
 - **Changements** :

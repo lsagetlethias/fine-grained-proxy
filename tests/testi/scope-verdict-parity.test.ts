@@ -112,6 +112,20 @@ const CORPUS: Cas[] = [
     attendu: false,
   },
   {
+    titre: "traversee masquee par un echappement invalide",
+    scopes: WILDCARD,
+    method: "GET",
+    path: "/v1/public/%FF/..%2F..%2Fadmin",
+    attendu: false,
+  },
+  {
+    titre: "pourcent litteral encode",
+    scopes: WILDCARD,
+    method: "GET",
+    path: "/v1/public/100%25",
+    attendu: true,
+  },
+  {
     titre: "wildcard nominal",
     scopes: WILDCARD,
     method: "GET",
