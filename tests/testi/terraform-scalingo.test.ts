@@ -6,6 +6,12 @@ import { assertEquals } from "../_assert.ts";
 import { networkFailure } from "../_net.ts";
 import { _resetStoreForTests } from "../../src/auth/cache.ts";
 import { type BlobConfig, encryptBlob } from "../../src/crypto/blob.ts";
+import { computeBlobId } from "../../src/logs/blob-id.ts";
+import {
+  _getDetailedBufferForTests,
+  _getNetworkBufferForTests,
+  _resetStoreForTests as _resetLogsForTests,
+} from "../../src/logs/store.ts";
 import { app } from "../../src/main.ts";
 
 const KEY = "terraform-test-key-padding-24";
@@ -19,6 +25,7 @@ const originalFetch = globalThis.fetch;
 const ENV = [
   "FGP_SALT",
   "FGP_EGRESS_ALLOW_PRIVATE",
+  "FGP_LOGS_ENABLED",
   "FGP_PUBLIC_URL",
   "SCALINGO_API_URL",
   "SCALINGO_AUTH_URL",
@@ -682,4 +689,63 @@ test("terraform: une panne de l'echange sort en 502 auth_exchange_failed", async
     const res = await send(await makeBlob(), `/v1/apps/${APP_ID}`);
     assertEquals([res.status, await errorOf(res)], [502, "auth_exchange_failed"]);
   }
+});
+
+test("terraform: le nom resolu pour un token ne sert pas a un autre token", async () => {
+  const first = await send(await makeBlob(), `/v1/apps/${APP_ID}/variables`);
+  assertEquals(first.headers.get("X-FGP-Source"), "upstream");
+
+  names.set(APP_ID, "autre-app");
+  const other = await send(
+    await makeBlob({ token: "tk-us-autre-compte" }),
+    `/v1/apps/${APP_ID}/variables`,
+  );
+  assertEquals([other.status, await errorOf(other)], [403, "scope_denied"]);
+});
+
+test("terraform: le mode header suit le meme parcours que le blob dans l'URL", async () => {
+  const blob = await makeBlob();
+  const exchanged = await app.request("/v1/tokens/exchange", {
+    method: "POST",
+    headers: { "X-FGP-Blob": blob, Authorization: basic(KEY) },
+  });
+  assertEquals([exchanged.status, calls.length], [200, 0]);
+  const { token } = (await exchanged.json()) as { token: string };
+  const headers = { "X-FGP-Blob": blob, Authorization: `Bearer ${token}` };
+
+  const allowed = await app.request(`/v1/apps/${APP_ID}/variables`, { headers });
+  assertEquals([allowed.status, allowed.headers.get("X-FGP-Source")], [202, "upstream"]);
+  assertEquals(calls.at(-1)?.headers.get("X-FGP-Blob"), null);
+
+  const denied = await app.request(`/v1/apps/${FOREIGN_ID}/variables`, { headers });
+  assertEquals([denied.status, await errorOf(denied)], [403, "scope_denied"]);
+});
+
+test("terraform: ni la cle ni le JWT n'entrent dans les journaux", async (t) => {
+  process.env.FGP_LOGS_ENABLED = "1";
+  _resetLogsForTests();
+  const printed: unknown[] = [];
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+    t.mock.method(console, level, (...args: unknown[]) => printed.push(...args));
+  }
+
+  const blob = await makeBlob({ logs: { enabled: true, detailed: true } });
+  const jwt = await jwtFor(blob);
+  await app.request(`/${blob}/v1/apps/${APP_ID}/variables`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+    body: '{"variable":{"name":"A","value":"b"}}',
+  });
+  await send(blob, `/v1/apps/${FOREIGN_ID}`, "DELETE");
+
+  const id = await computeBlobId(blob);
+  const network = _getNetworkBufferForTests(id);
+  const detailed = _getDetailedBufferForTests(id);
+  assert(network.length >= 2, `entrees network: ${network.length}`);
+  assert(detailed.length >= 1, "aucune entree detailed");
+  const written = JSON.stringify([network, detailed, printed.map(String)]);
+  for (const secret of [KEY, jwt, jwt.split(".")[1], basic(KEY).slice(6), "vrai-bearer"]) {
+    assertEquals(written.includes(secret), false);
+  }
+  _resetLogsForTests();
 });
