@@ -3,12 +3,15 @@ import {
   checkIpFilterListShape,
   MAX_IP_FILTERS,
 } from "../../middleware/ip-filter.ts";
+import { type IpPreset, SCALINGO_IP_PRESETS } from "../ip-presets.ts";
 import { assertElement } from "./elements.ts";
 import {
   composeIpStatus,
   firstPrefixAnnouncement,
   IP_DEGRADED_WARNING,
   ipFilterRowMessages,
+  type IpPresetPlan,
+  planIpPreset,
 } from "./ip-filter-rows.ts";
 
 const ERROR_ICON =
@@ -261,6 +264,19 @@ export function setupIpFilters(): IpFiltersApi {
         button.removeAttribute("aria-disabled");
       }
     }
+    for (const preset of SCALINGO_IP_PRESETS) {
+      const button = document.getElementById(preset.buttonId);
+      if (!button) continue;
+      if (presetPlan(preset).kind === "blocked") {
+        button.setAttribute("aria-disabled", "true");
+      } else {
+        button.removeAttribute("aria-disabled");
+      }
+    }
+  }
+
+  function presetPlan(preset: IpPreset): IpPresetPlan {
+    return planIpPreset(rows().map((row) => input(row).value), preset.cidrs, preset.region);
   }
 
   function wireRow(row: HTMLElement): void {
@@ -352,6 +368,18 @@ export function setupIpFilters(): IpFiltersApi {
           ? `${cidr} ajouté. Ce blob est maintenant restreint à 1 préfixe.`
           : `${cidr} ajouté. ${count} préfixes sur ${MAX_IP_FILTERS}.`,
       );
+    });
+  }
+
+  for (const preset of SCALINGO_IP_PRESETS) {
+    const button = document.getElementById(preset.buttonId);
+    if (!button) continue;
+    button.addEventListener("click", () => {
+      const plan = presetPlan(preset);
+      if (plan.kind === "add") {
+        for (const cidr of plan.cidrs) addRow(cidr, false);
+      }
+      announce(plan.announcement);
     });
   }
 

@@ -5147,6 +5147,24 @@ Ref : decision du lead du 2026-12-09, qui **supprime** la route `GET /api/client
 **When** elle traverse la resolution
 **Then** elle n'atteint jamais l'etat « ok » de l'adresse vue, parce que le dialecte refuse tout ce qui n'est pas une adresse. C'est la premiere valeur fournie par un appelant a atteindre le HTML rendu de la page de configuration, et la garantie vient du dialecte plutot que de l'echappement
 
+### AC-67.12 Les presets Scalingo sont disponibles dans tous les etats
+
+**Given** la page de configuration, que l'adresse du visiteur soit resolue ou non
+**When** `GET /` est rendu
+**Then** deux boutons proposent les adresses de sortie de `osc-fr1` et de `osc-secnum-fr1`. Chaque adresse est un `/32` canonique, accepte tel quel par `validateIpFilters`
+
+### AC-67.13 Un preset n'ajoute que ce qui manque
+
+**Given** une liste vide, partielle ou complete pour la region
+**When** le bouton de la region est clique
+**Then** seules les adresses absentes sont ajoutees, avec une seule annonce. Si toutes sont deja presentes, le bouton est `aria-disabled` et le clic annonce qu'elles sont deja dans la liste
+
+### AC-67.14 Un preset s'ajoute en entier ou pas du tout
+
+**Given** une liste ou il reste moins de places que d'adresses manquantes
+**When** le bouton de la region est clique
+**Then** aucune ligne n'est ajoutee et l'annonce donne le nombre de places libres. Une region ajoutee a moitie ferait refuser une partie des appels de la meme app
+
 ## AC-68 : Export, import, partage et non-divulgation de la liste
 
 Ref : `docs/specs.md` §20.7, `docs/design/ip-filtering-ui.md` §9.4.

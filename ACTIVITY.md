@@ -537,3 +537,13 @@ Une vingtaine de commits sur la journée, de deux natures qui ne se mélangent p
   - `Location` est réécrite sous `FGP_PUBLIC_URL` ou retirée, pour que la clé ne parte pas chez Scalingo
 - **Vérifications** : plan, apply, second plan sans écart, modification et destroy passent avec le vrai binaire du provider 2.8.1 sous OpenTofu 1.13.11, avec et sans `FGP_PUBLIC_URL`. Une app hors scope est refusée. L'amont était un faux Scalingo à état
 - **Reste à vérifier** : une recette contre la vraie API Scalingo, dont la forme réelle de `Location`
+
+## 2026-12-23 : presets d'IP Scalingo
+
+- **Changements** :
+  - Le filtre IP de la page de configuration propose deux boutons qui ajoutent les adresses de sortie de `osc-fr1` et de `osc-secnum-fr1`
+- **Décisions** :
+  - Adresses de sortie et non d'entrée : FGP filtre l'adresse source de l'app appelante
+  - Liste écrite dans `src/ui/ip-presets.ts`, sans résolution DNS à l'exécution. Le blob fige la liste de toute façon
+  - Ajout en entier ou pas du tout, une région à moitié listée ferait échouer une partie des appels
+- **Non vérifié** : l'adresse vue par FGP quand il est hébergé dans la même région que l'app appelante. La documentation ne décrit que le trafic sortant de la plateforme

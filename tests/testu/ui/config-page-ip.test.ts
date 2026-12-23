@@ -4,7 +4,12 @@ import { assertEquals, assertStringIncludes } from "../../_assert.ts";
 import { ConfigPage } from "../../../src/ui/config-page.tsx";
 import { describeSeenAddress, type SeenAddress } from "../../../src/ui/config/ip-seen.ts";
 import type { ClientIpResolution } from "../../../src/middleware/ip-filter.ts";
-import { parseSourceIp } from "../../../src/middleware/ip-filter.ts";
+import {
+  canonicalIpFilter,
+  parseSourceIp,
+  validateIpFilters,
+} from "../../../src/middleware/ip-filter.ts";
+import { SCALINGO_IP_PRESETS } from "../../../src/ui/ip-presets.ts";
 
 // Serie AC-67 : l'adresse vue est rendue par le serveur, qui la connait au moment du rendu
 // (ADR-0012 D9, decision du lead contre la route GET /api/client-ip). Il n'y a donc ni etat
@@ -189,4 +194,26 @@ test("design §5.1: les controles qui modifient la liste d'origines se distingue
   const template = panel.slice(templateStart, panel.indexOf("</template>", templateStart));
   assertStringIncludes(template, "data-ip-row");
   assertStringIncludes(template, "data-ip-remove");
+});
+
+test("AC-67.12: les presets Scalingo sont proposes dans tous les etats de l'adresse vue", () => {
+  const states: SeenAddress[] = [
+    describeSeenAddress(established("203.0.113.7")),
+    { state: "untrusted", cause: "provenance" },
+    { state: "untrusted", cause: "hops" },
+    { state: "unknown" },
+  ];
+  for (const state of states) {
+    const html = render(state);
+    for (const preset of SCALINGO_IP_PRESETS) {
+      assertStringIncludes(html, `id="${preset.buttonId}"`);
+    }
+  }
+});
+
+test("AC-67.12: les adresses des presets sont acceptees telles quelles a la generation", () => {
+  for (const preset of SCALINGO_IP_PRESETS) {
+    assertEquals(validateIpFilters([...preset.cidrs]), null, preset.region);
+    assertEquals(preset.cidrs.map(canonicalIpFilter), [...preset.cidrs], preset.region);
+  }
 });
