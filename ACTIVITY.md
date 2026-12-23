@@ -505,3 +505,4 @@ Une vingtaine de commits sur la journée, de deux natures qui ne se mélangent p
   - **pnpm passe en 12 dans le même lot.** Les réglages déplacés par la 11 restent valables et le lockfile racine ne change pas. La 12 est un binaire natif : un lanceur pnpm 10.24.0 échoue en `ENOEXEC` au moment de basculer dessus, il faut le mettre à jour
   - **Skills de `@slidev/cli` refusés** dans `presentation/pnpm-workspace.yaml`. pnpm 12 demande un verdict pour les skills d'agents IA livrés par les dépendances, et les slides n'en ont pas besoin
   - **Biome reste en 2.6.11.** La 2.6.12 date de la veille, pnpm l'écarte encore à cause de son délai de sécurité
+  - **La montée se publie en 1.1.1, par un commit `fix(deps)`.** Le lot a été mergé en `chore(deps)`, un type que release-please ignore : aucune PR de release, donc aucune image Docker avec hono 5.0.5. Une montée qui touche `dependencies` se type `fix(deps)`, `chore(deps)` reste pour l'outillage
